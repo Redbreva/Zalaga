@@ -1,7 +1,7 @@
 import AppKit
 import CoreHaptics
 import GameController
-import SwarmfallCore
+import ZalagaCore
 import simd
 
 enum InputDevice {

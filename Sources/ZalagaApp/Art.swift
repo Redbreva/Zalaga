@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import CoreText
 
-/// Original sprite art for SWARMFALL, drawn procedurally so it stays crisp at any resolution.
+/// Original sprite art for ZALAGA, drawn procedurally so it stays crisp at any resolution.
 /// Every design is drawn in its own design space (y up) and scaled into the atlas cell.
 enum Art {
     typealias Add = (_ name: String, _ w: Int, _ h: Int, _ design: CGSize?, _ draw: @escaping (CGContext) -> Void) -> Void
@@ -441,16 +441,18 @@ enum Art {
 
     static func drawLogo(_ ctx: CGContext) {
         let font = CTFontCreateWithName("AvenirNextCondensed-HeavyItalic" as CFString, 220, nil)
-        let attr = NSAttributedString(string: "SWARMFALL", attributes: [
+        let attr = NSAttributedString(string: "ZALAGA", attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTKernAttributeName as String): 14
+            NSAttributedString.Key(kCTKernAttributeName as String): 20
         ])
         let line = CTLineCreateWithAttributedString(attr)
         let w = CTLineGetTypographicBounds(line, nil, nil, nil)
-        let origin = CGPoint(x: (1200 - CGFloat(w)) / 2 + 7, y: 64)
+        let origin = CGPoint(x: (1200 - CGFloat(w)) / 2 + 10, y: 64)
         // Falling streaks behind the letters
-        for k in 0..<9 {
-            let x = 120 + CGFloat(k) * 120
+        let streakCount = 7
+        let span = max(CGFloat(w) - 50, 100)
+        for k in 0..<streakCount {
+            let x = origin.x + 25 + CGFloat(k) * (span / CGFloat(streakCount - 1))
             let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                colors: [rgb(1, 0.3, 0.6, 0), rgb(1, 0.4, 0.7, 0.5)] as CFArray, locations: nil)!
             ctx.saveGState()

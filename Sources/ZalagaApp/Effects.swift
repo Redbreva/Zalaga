@@ -1,6 +1,6 @@
 import Foundation
 import simd
-import SwarmfallCore
+import ZalagaCore
 
 struct Particle {
     var p: SIMD2<Float>

@@ -1,4 +1,4 @@
-# SWARMFALL
+# ZALAGA
 
 An original fixed-screen formation shooter for macOS, in the spirit of the 8-bit home-micro shooters of the
 early 1980s but built to current standards: Retina Metal rendering with HDR bloom, a parallax space backdrop,
@@ -36,7 +36,7 @@ diving attack runs. Hold the bottom of the screen with your Lancer cannon ship.
   original top-down designs drawn with Core Graphics at high resolution.
 - **Sound**: a real-time chip synthesiser (square waves and LFSR noise) with filtering and reverb. It plays shots,
   dive whistles, carrier clanks, capsule chimes, an original title theme, a stage fanfare and jingles.
-- **High scores**: top 8 with initials, saved to `~/Library/Application Support/Swarmfall/highscores.json`.
+- **High scores**: top 8 with initials, saved to `~/Library/Application Support/Zalaga/highscores.json`.
 
 ## Controls
 
@@ -50,12 +50,12 @@ Holding fire repeats; tapping fires instantly. Also: `M` mute, `G` display mode,
 
 ## Installing a release
 
-1. Download `Swarmfall-v1.0-macOS-arm64.dmg` (or the `.zip`) from the
+1. Download `Zalaga-v1.1-macOS-arm64.dmg` (or the `.zip`) from the
    [Releases](https://github.com/Redbreva/Zalaga/releases) page. It needs a Mac with Apple silicon and macOS 14 or later.
-2. Open the disk image and drag **Swarmfall** into **Applications**.
+2. Open the disk image and drag **Zalaga** into **Applications**.
 3. The app is ad-hoc signed, not notarised, so macOS blocks it the first time. Try to open it once, then go to
    **System Settings → Privacy & Security** and click **Open Anyway**. Or run
-   `xattr -dr com.apple.quarantine /Applications/Swarmfall.app` in Terminal.
+   `xattr -dr com.apple.quarantine /Applications/Zalaga.app` in Terminal.
 
 ## Building and running
 
@@ -63,7 +63,7 @@ Needs macOS 14 or later and Xcode (Swift 5.10+).
 
 ```zsh
 ./bundle_app.sh
-open Swarmfall.app
+open Zalaga.app
 ```
 
 Run the tests (flight paths, entry and formation, dives, carriers, scoring, stage clears, challenge stages):
@@ -75,22 +75,22 @@ swift test
 Render the screenshot set without opening a window:
 
 ```zsh
-.build/release/SwarmfallApp --snapshot snapshots
+.build/release/ZalagaApp --snapshot snapshots
 ```
 
 Make release packages (DMG, zip, checksums in `dist/`):
 
 ```zsh
-./package_release.sh 1.0
+./package_release.sh 1.1
 ```
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `Sources/SwarmfallCore/Game.swift` | Bezier flight paths, formation, dives, salvage, challenge stages, scoring |
-| `Sources/SwarmfallApp/Renderer.swift`, `Shaders.swift` | Metal pipeline and the space backdrop shader |
-| `Sources/SwarmfallApp/Art.swift`, `Atlas.swift`, `IconRenderer.swift` | Procedural sprite art, glyphs, app icon |
-| `Sources/SwarmfallApp/GameScene.swift`, `Effects.swift`, `Batch.swift` | Screens, side panels, HUD, particles |
-| `Sources/SwarmfallApp/Audio.swift` | Chip synthesiser and music |
-| `Sources/SwarmfallApp/Input.swift`, `main.swift` | Keyboard, mouse, trackpad, controllers, window |
+| `Sources/ZalagaCore/Game.swift` | Bezier flight paths, formation, dives, salvage, challenge stages, scoring |
+| `Sources/ZalagaApp/Renderer.swift`, `Shaders.swift` | Metal pipeline and the space backdrop shader |
+| `Sources/ZalagaApp/Art.swift`, `Atlas.swift`, `IconRenderer.swift` | Procedural sprite art, glyphs, app icon |
+| `Sources/ZalagaApp/GameScene.swift`, `Effects.swift`, `Batch.swift` | Screens, side panels, HUD, particles |
+| `Sources/ZalagaApp/Audio.swift` | Chip synthesiser and music |
+| `Sources/ZalagaApp/Input.swift`, `main.swift` | Keyboard, mouse, trackpad, controllers, window |

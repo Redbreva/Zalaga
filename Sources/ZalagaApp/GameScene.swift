@@ -1,6 +1,6 @@
 import AppKit
 import simd
-import SwarmfallCore
+import ZalagaCore
 
 @inline(__always) func v2(_ v: Vec2) -> SIMD2<Float> { SIMD2(Float(v.x), Float(v.y)) }
 

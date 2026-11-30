@@ -98,7 +98,7 @@ final class AudioEngine {
             try engine.start()
             running = true
         } catch {
-            NSLog("Swarmfall: audio unavailable: \(error)")
+            NSLog("Zalaga: audio unavailable: \(error)")
         }
     }
 
@@ -489,7 +489,7 @@ struct Song {
         return (octave + 1) * 12 + semis
     }
 
-    // An original theme for SWARMFALL: bright A-minor arpeggio fanfare with a skipping bass.
+    // An original theme for ZALAGA: bright A-minor arpeggio fanfare with a skipping bass.
     static let title: Song = {
         let lead = """
         A5 - E5 A5 C6 - B5 A5 E6 - - - D6 C6 B5 - | A5 - E5 A5 C6 - D6 E6 G6 - - - E6 - - - |

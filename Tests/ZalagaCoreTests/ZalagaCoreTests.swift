@@ -1,5 +1,5 @@
 import XCTest
-@testable import SwarmfallCore
+@testable import ZalagaCore
 
 final class PathTests: XCTestCase {
     func testPathEndpointsAndLength() {

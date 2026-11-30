@@ -2,23 +2,23 @@
 import PackageDescription
 
 let package = Package(
-    name: "Swarmfall",
+    name: "Zalaga",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "SwarmfallCore", targets: ["SwarmfallCore"]),
-        .executable(name: "SwarmfallApp", targets: ["SwarmfallApp"])
+        .library(name: "ZalagaCore", targets: ["ZalagaCore"]),
+        .executable(name: "ZalagaApp", targets: ["ZalagaApp"])
     ],
     targets: [
         .target(
-            name: "SwarmfallCore",
-            path: "Sources/SwarmfallCore"
+            name: "ZalagaCore",
+            path: "Sources/ZalagaCore"
         ),
         .executableTarget(
-            name: "SwarmfallApp",
-            dependencies: ["SwarmfallCore"],
-            path: "Sources/SwarmfallApp",
+            name: "ZalagaApp",
+            dependencies: ["ZalagaCore"],
+            path: "Sources/ZalagaApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("Metal"),
@@ -29,9 +29,9 @@ let package = Package(
             ]
         ),
         .testTarget(
-            name: "SwarmfallCoreTests",
-            dependencies: ["SwarmfallCore"],
-            path: "Tests/SwarmfallCoreTests"
+            name: "ZalagaCoreTests",
+            dependencies: ["ZalagaCore"],
+            path: "Tests/ZalagaCoreTests"
         )
     ]
 )
