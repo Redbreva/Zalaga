@@ -48,6 +48,15 @@ diving attack runs. Hold the bottom of the screen with your Lancer cannon ship.
 
 Holding fire repeats; tapping fires instantly. Also: `M` mute, `G` display mode, `F` (or `⌃⌘F`) full screen.
 
+## Installing a release
+
+1. Download `Swarmfall-v1.0-macOS-arm64.dmg` (or the `.zip`) from the
+   [Releases](https://github.com/Redbreva/Zalaga/releases) page. It needs a Mac with Apple silicon and macOS 14 or later.
+2. Open the disk image and drag **Swarmfall** into **Applications**.
+3. The app is ad-hoc signed, not notarised, so macOS blocks it the first time. Try to open it once, then go to
+   **System Settings → Privacy & Security** and click **Open Anyway**. Or run
+   `xattr -dr com.apple.quarantine /Applications/Swarmfall.app` in Terminal.
+
 ## Building and running
 
 Needs macOS 14 or later and Xcode (Swift 5.10+).
