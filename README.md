@@ -59,26 +59,28 @@ Holding fire repeats; tapping fires instantly. Also: `M` mute, `G` display mode,
 
 ## Building and running
 
+Everything builds outside iCloud Drive, in `~/Developer/Builds/Zalaga` (`ZALAGA_BUILD_DIR` to change it).
+
 Needs macOS 14 or later and Xcode (Swift 5.10+).
 
 ```zsh
 ./bundle_app.sh
-open Zalaga.app
+open ~/Developer/Builds/Zalaga/Zalaga.app
 ```
 
 Run the tests (flight paths, entry and formation, dives, carriers, scoring, stage clears, challenge stages):
 
 ```zsh
-swift test
+./run_tests.sh
 ```
 
 Render the screenshot set without opening a window:
 
 ```zsh
-.build/release/ZalagaApp --snapshot snapshots
+~/Developer/Builds/Zalaga/.build/release/ZalagaApp --snapshot ~/Developer/Builds/Zalaga/snapshots
 ```
 
-Make release packages (DMG, zip, checksums in `dist/`):
+Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`):
 
 ```zsh
 ./package_release.sh 1.1
