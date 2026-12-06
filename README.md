@@ -96,3 +96,7 @@ Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`)
 | `Sources/ZalagaApp/GameScene.swift`, `Effects.swift`, `Batch.swift` | Screens, side panels, HUD, particles |
 | `Sources/ZalagaApp/Audio.swift` | Chip synthesiser and music |
 | `Sources/ZalagaApp/Input.swift`, `main.swift` | Keyboard, mouse, trackpad, controllers, window |
+
+## User Guide
+
+The illustrated user guide, `Zalaga_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on). The guide is built from `docs/guide/Zalaga_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout): the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
