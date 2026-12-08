@@ -112,6 +112,7 @@ public enum EnemyMode: Sendable {
     case toSlot
     case formation
     case diving
+    case beaming(Double)
     case passing
     case free
 }
@@ -128,13 +129,20 @@ public struct Enemy: Sendable {
     public var speed: Double
     public var health: Int
     public var alive = true
+    public var beamHover = false
     public var shotsLeft = 0
     public var fireClock: Double = 0
     public var velocity: Vec2 = .zero
     public var flash: Double = 0
 
     public var inFormation: Bool { if case .formation = mode { return true }; return false }
-    public var isDiving: Bool { if case .diving = mode { return true }; if case .free = mode { return true }; return false }
+    public var isBeaming: Bool { if case .beaming = mode { return true }; return false }
+    public var isDiving: Bool {
+        switch mode {
+        case .diving, .free, .beaming: return true
+        default: return false
+        }
+    }
     public var radius: Double { kind == .carrier ? 17 : (kind == .shard ? 8 : 14) }
 }
 
@@ -156,6 +164,8 @@ public struct Cannon: Sendable {
     public var alive = true
     public var twinTime: Double = 0
     public var shieldTime: Double = 0
+    public var dualShip = false
+    public var invulnTime: Double = 0
     public var fireLatch = false
     public var cooldown: Double = 0
     public var position: Vec2 { Vec2(x, Game.cannonY) }
@@ -172,6 +182,9 @@ public enum GameEvent: Sendable {
     case enemyDestroyed(Vec2, EnemyKind, diving: Bool)
     case split(Vec2)
     case dive(Vec2)
+    case tractorBeam(Vec2)
+    case buddyBoxed(Vec2)
+    case dualShipHit(Vec2)
     case capsuleDropped(Vec2)
     case capsuleCollected(CapsuleKind)
     case shieldHit(Vec2)
@@ -352,21 +365,25 @@ public final class Game {
         var want = clamp(input.moveX, -1, 1) * 430
         if let tx = input.targetX, abs(input.moveX) < 0.1 { want = clamp((tx - cannon.x) * 8, -460, 460) }
         cannon.vx += (want - cannon.vx) * min(1, dt * 18)
-        cannon.x = clamp(cannon.x + cannon.vx * dt, 26, Game.width - 26)
+        let margin = cannon.dualShip ? 44.0 : 26.0
+        cannon.x = clamp(cannon.x + cannon.vx * dt, margin, Game.width - margin)
         cannon.twinTime = max(0, cannon.twinTime - dt)
         cannon.shieldTime = max(0, cannon.shieldTime - dt)
+        cannon.invulnTime = max(0, cannon.invulnTime - dt)
         cannon.cooldown -= dt
         // Holding fire auto-repeats at a measured rate; tapping fires instantly.
-        let maxBolts = cannon.twinTime > 0 ? 4 : 2
+        let twin = cannon.dualShip || cannon.twinTime > 0
+        let maxBolts = twin ? 4 : 2
         if canFire && input.fire && (!cannon.fireLatch || cannon.cooldown <= 0) && bolts.count < maxBolts {
             let p = cannon.position + Vec2(0, 22)
-            if cannon.twinTime > 0 {
-                bolts.append(Bolt(position: p + Vec2(-11, 0), velocity: Vec2(0, 960)))
-                bolts.append(Bolt(position: p + Vec2(11, 0), velocity: Vec2(0, 960)))
+            if twin {
+                let off = cannon.dualShip ? 14.0 : 11.0
+                bolts.append(Bolt(position: p + Vec2(-off, 0), velocity: Vec2(0, 960)))
+                bolts.append(Bolt(position: p + Vec2(off, 0), velocity: Vec2(0, 960)))
             } else {
                 bolts.append(Bolt(position: p, velocity: Vec2(0, 960)))
             }
-            shotsFired += cannon.twinTime > 0 ? 2 : 1
+            shotsFired += twin ? 2 : 1
             cannon.cooldown = 0.22
             events.append(.fired(p))
         }
@@ -376,7 +393,7 @@ public final class Game {
     private func updateEnemies(dt: Double) {
         if !isChallenge && formationTime == 0 && enemies.allSatisfy({ e in
             if !e.alive { return true }
-            switch e.mode { case .formation, .diving, .free: return true; default: return false }
+            switch e.mode { case .formation, .diving, .free, .beaming: return true; default: return false }
         }) && !enemies.isEmpty {
             formationTime = 0.001
         }
@@ -403,6 +420,11 @@ public final class Game {
                     switch e.mode {
                     case .passing:
                         e.alive = false
+                    case .diving where e.beamHover:
+                        e.beamHover = false
+                        e.mode = .beaming(0)
+                        e.heading = Double.pi / 2
+                        events.append(.tractorBeam(e.position))
                     case .diving:
                         // Out of the bottom: come back in from the top to the slot.
                         let slot = slotPosition(row: e.row, col: e.col)
@@ -421,6 +443,25 @@ public final class Game {
                         fireAt(from: e.position)
                     }
                 }
+            case .beaming(let t):
+                e.heading = Double.pi / 2
+                let nt = t + dt
+                if nt >= 0.35 && nt < 2.85 && phase == .playing && cannon.alive && !cannon.dualShip && cannon.invulnTime <= 0
+                    && abs(cannon.x - e.position.x) < 34 {
+                    if lives > 0 {
+                        lives -= 1
+                        cannon.dualShip = true
+                        cannon.invulnTime = 1.2
+                        events.append(.buddyBoxed(cannon.position))
+                    } else {
+                        killCannon()
+                    }
+                    e.mode = .toSlot
+                } else if nt >= 3.0 {
+                    e.mode = .toSlot
+                } else {
+                    e.mode = .beaming(nt)
+                }
             case .toSlot:
                 let slot = slotPosition(row: e.row, col: e.col)
                 let d = slot - e.position
@@ -438,10 +479,12 @@ public final class Game {
                 e.velocity.y -= 60 * dt
                 if e.position.y < -40 || e.position.x < -40 || e.position.x > Game.width + 40 { e.alive = false }
             }
-            // Face the direction of travel; settle nose-up in formation.
+            // Face the direction of travel; settle nose-up in formation or while firing a tractor beam.
             let mv = e.position - prev
             if case .formation = e.mode {
                 e.heading += wrapAngle(Double.pi / 2 - e.heading) * min(1, dt * 6)
+            } else if case .beaming = e.mode {
+                e.heading = Double.pi / 2
             } else if mv.length > 0.01 {
                 let target = mv.angle
                 e.heading += wrapAngle(target - e.heading) * min(1, dt * 12)
@@ -470,6 +513,11 @@ public final class Game {
         let inFormation = enemies.indices.filter { enemies[$0].alive && enemies[$0].inFormation }
         guard !inFormation.isEmpty else { return }
         let leader = inFormation[Int(rng.next() % UInt64(inFormation.count))]
+        if enemies[leader].kind == .carrier && !cannon.dualShip && cannon.alive && lives > 0
+            && !enemies.contains(where: { $0.alive && ($0.isBeaming || $0.beamHover) }) && rng.chance(0.55) {
+            startBeamDive(leader)
+            return
+        }
         startDive(leader)
         // Carriers bring up to two escorts from the row below.
         if enemies[leader].kind == .carrier {
@@ -480,6 +528,26 @@ public final class Game {
                 escorts += 1
             }
         }
+    }
+
+    private func startBeamDive(_ i: Int) {
+        var e = enemies[i]
+        let p = e.position
+        let side: Double = p.x < Game.width / 2 ? -1 : 1
+        let hoverX = clamp(cannon.x + rng.range(-60, 60), 90, Game.width - 90)
+        let hover = Vec2(hoverX, 270)
+        let loopEnd = p + Vec2(side * 65, -20)
+        e.path = FlightPath([
+            Bezier(p0: p, p1: p + Vec2(0, 55), p2: p + Vec2(side * 75, 65), p3: loopEnd),
+            Bezier(p0: loopEnd, p1: loopEnd + Vec2(0, -140), p2: Vec2(hoverX, 390), p3: hover)
+        ])
+        e.s = 0
+        e.beamHover = true
+        e.mode = .diving
+        e.speed = 250 + 8 * Double(min(stage, 12))
+        e.shotsLeft = 0
+        enemies[i] = e
+        events.append(.dive(p))
     }
 
     private func startDive(_ i: Int, delay: Double = 0, follow: Vec2? = nil) {
@@ -498,6 +566,7 @@ public final class Game {
         ])
         e.path = path
         e.s = -delay * 300
+        e.beamHover = false
         e.mode = .diving
         e.speed = (e.kind == .carrier ? 270 : 320) + 10 * Double(min(stage, 12))
         e.shotsLeft = stage == 1 ? 1 : (stage < 5 ? 2 : 3)
@@ -545,14 +614,17 @@ public final class Game {
             return false
         }
         // Enemy bolts and rammers
+        guard cannon.invulnTime <= 0 else { return }
+        let hitX = cannon.dualShip ? 28.0 : 16.0
         var hit = false
         enemyBolts.removeAll { b in
-            if abs(b.position.x - cp.x) < 16 && abs(b.position.y - cp.y) < 16 { hit = true; return true }
+            if abs(b.position.x - cp.x) < hitX && abs(b.position.y - cp.y) < 16 { hit = true; return true }
             return false
         }
         if !isChallenge {
             for j in enemies.indices where enemies[j].alive && enemies[j].isDiving {
-                if enemies[j].position.distance(to: cp) < enemies[j].radius + 14 {
+                let ramR = enemies[j].radius + (cannon.dualShip ? 24.0 : 14.0)
+                if enemies[j].position.distance(to: cp) < ramR {
                     hit = true
                     hitEnemy(j, rammed: true)
                 }
@@ -562,6 +634,10 @@ public final class Game {
             if cannon.shieldTime > 0 {
                 cannon.shieldTime = 0
                 events.append(.shieldHit(cp))
+            } else if cannon.dualShip {
+                cannon.dualShip = false
+                cannon.invulnTime = 1.4
+                events.append(.dualShipHit(cp))
             } else {
                 killCannon()
             }
@@ -606,6 +682,7 @@ public final class Game {
     private func killCannon() {
         cannon.alive = false
         cannon.twinTime = 0
+        cannon.dualShip = false
         events.append(.cannonDestroyed(cannon.position))
         enemyBolts.removeAll()
         phase = .dying
@@ -673,4 +750,12 @@ public final class Game {
     public func debugSetCannon(x: Double) { cannon.x = x }
 
     public func debugGiveTwin() { cannon.twinTime = 20 }
+
+    public func debugStartBeam() {
+        guard let i = enemies.firstIndex(where: { $0.alive && $0.kind == .carrier }) else { return }
+        enemies[i].position = Vec2(cannon.x, 270)
+        enemies[i].heading = Double.pi / 2
+        enemies[i].beamHover = false
+        enemies[i].mode = .beaming(0.5)
+    }
 }

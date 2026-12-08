@@ -21,8 +21,8 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 APP_NAME="Zalaga.app"
-VERSION="1.1.0"
-BUILD_NUM="2"
+VERSION="1.2.0"
+BUILD_NUM="3"
 
 WORK="$(mktemp -d)"
 APP="$WORK/$APP_NAME"
@@ -32,7 +32,7 @@ cp "$BIN_PATH" "$APP/Contents/MacOS/ZalagaApp"
 chmod +x "$APP/Contents/MacOS/ZalagaApp"
 
 mkdir -p assets
-if [[ ! -f "assets/AppIcon.png" ]]; then
+if [[ ! -f "assets/AppIcon.png" || "Sources/ZalagaApp/IconRenderer.swift" -nt "assets/AppIcon.png" || "Sources/ZalagaApp/Art.swift" -nt "assets/AppIcon.png" || "Sources/ZalagaApp/SpriteBankData.swift" -nt "assets/AppIcon.png" ]]; then
     "$BIN_PATH" --icon "assets/AppIcon.png"
 fi
 

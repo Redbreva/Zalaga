@@ -39,7 +39,6 @@ final class InputManager {
     private weak var controller: GCController?
     private var prevButtons: [String: Bool] = [:]
     private var haptics: CHHapticEngine?
-    private var thrustPlayer: CHHapticAdvancedPatternPlayer?
     private var lastLight = SIMD3<Float>(-1, -1, -1)
     private var lastTriggerMode = -1
 
@@ -131,6 +130,7 @@ final class InputManager {
         mouseRight = false
         mouseMiddle = false
         forceClick = false
+        mouseAimActive = false
     }
 
     // MARK: Per-frame sampling
@@ -225,7 +225,6 @@ final class InputManager {
     // MARK: Controller feedback
 
     private func setupHaptics() {
-        thrustPlayer = nil
         haptics?.stop()
         haptics = nil
         guard let c = controller, let h = c.haptics?.createEngine(withLocality: .default) else { return }
@@ -234,17 +233,6 @@ final class InputManager {
         do {
             try h.start()
             haptics = h
-            let event = CHHapticEvent(eventType: .hapticContinuous, parameters: [
-                CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
-                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.2)
-            ], relativeTime: 0, duration: 100)
-            let pattern = try CHHapticPattern(events: [event], parameters: [])
-            let player = try h.makeAdvancedPlayer(with: pattern)
-            player.loopEnabled = true
-            thrustPlayer = player
-            try player.start(atTime: CHHapticTimeImmediate)
-            try player.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: 0, relativeTime: 0)],
-                                      atTime: CHHapticTimeImmediate)
         } catch {
             haptics = nil
         }
@@ -262,16 +250,8 @@ final class InputManager {
         }
     }
 
-    private var lastThrustRumble: Float = -1
-
-    /// Per-frame feedback: engine rumble, light bar colour, adaptive trigger resistance.
-    func updateFeedback(thrust: Float, fuelFraction: Float, alarm: Bool, time: Double, active: Bool) {
-        let rumble = active ? thrust * 0.12 : 0
-        if abs(rumble - lastThrustRumble) > 0.02, let p = thrustPlayer {
-            lastThrustRumble = rumble
-            try? p.sendParameters([CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: rumble, relativeTime: 0)],
-                                  atTime: CHHapticTimeImmediate)
-        }
+    /// Per-frame feedback: light bar colour and adaptive trigger resistance.
+    func updateFeedback(fuelFraction: Float, alarm: Bool, time: Double, active: Bool) {
         guard let c = controller else { return }
         // Light bar: fuel green → amber → red; flashing red during meltdown.
         var col: SIMD3<Float>
@@ -288,15 +268,15 @@ final class InputManager {
             light.color = GCColor(red: col.x, green: col.y, blue: col.z)
             lastLight = col
         }
-        // DualSense adaptive trigger: R2 gets a crisp gun-trigger break; goes slack when the tanks are dry.
+        // DualSense adaptive trigger: R2 gets a crisp gun-trigger break during active play.
         if let ds = c.extendedGamepad as? GCDualSenseGamepad {
-            let mode = !active ? 0 : (fuelFraction > 0 ? 1 : 2)
+            let mode = active ? 1 : 0
             if mode != lastTriggerMode {
                 lastTriggerMode = mode
-                switch mode {
-                case 1: ds.rightTrigger.setModeWeaponWithStartPosition(0.15, endPosition: 0.35, resistiveStrength: 0.55)
-                case 2: ds.rightTrigger.setModeVibrationWithStartPosition(0.1, amplitude: 0.3, frequency: 0.2)
-                default: ds.rightTrigger.setModeOff()
+                if mode == 1 {
+                    ds.rightTrigger.setModeWeaponWithStartPosition(0.15, endPosition: 0.35, resistiveStrength: 0.55)
+                } else {
+                    ds.rightTrigger.setModeOff()
                 }
             }
         }

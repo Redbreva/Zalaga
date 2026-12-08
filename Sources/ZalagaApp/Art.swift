@@ -1,11 +1,19 @@
 import AppKit
 import CoreGraphics
 import CoreText
+import ImageIO
 
-/// Original sprite art for ZALAGA, drawn procedurally so it stays crisp at any resolution.
+/// Original procedural vector art + embedded PS5-ready 3D CG character sprites for ZALAGA.
 /// Every design is drawn in its own design space (y up) and scaled into the atlas cell.
 enum Art {
     typealias Add = (_ name: String, _ w: Int, _ h: Int, _ design: CGSize?, _ draw: @escaping (CGContext) -> Void) -> Void
+
+    static func cgImage(named key: String) -> CGImage? {
+        guard let b64 = SpriteBankData.pngBase64[key],
+              let data = Data(base64Encoded: b64) as CFData?,
+              let src = CGImageSourceCreateWithData(data, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }
 
     // MARK: helpers
 
@@ -132,16 +140,25 @@ enum Art {
         add("white", 8, 8, nil) { ctx in
             ctx.setFillColor(rgb(1, 1, 1)); ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
-        add("lancer", 240, 240, CGSize(width: 60, height: 60), drawLancer)
+        func addHiRes(_ name: String, _ w: Int, _ h: Int, fallbackDesign: CGSize, _ fallback: @escaping (CGContext) -> Void) {
+            if let img = cgImage(named: name) {
+                add(name, w, h, nil) { ctx in
+                    ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+            } else {
+                add(name, w, h, fallbackDesign, fallback)
+            }
+        }
+        addHiRes("lancer", 256, 256, fallbackDesign: CGSize(width: 60, height: 60), drawLancer)
         add("lancerGlow", 240, 240, CGSize(width: 60, height: 60), drawLancerGlow)
-        add("skitter", 200, 200, CGSize(width: 50, height: 50), drawSkitter)
+        addHiRes("skitter", 256, 256, fallbackDesign: CGSize(width: 50, height: 50), drawSkitter)
         add("skitterGlow", 200, 200, CGSize(width: 50, height: 50), drawSkitterGlow)
-        add("raptor", 220, 220, CGSize(width: 56, height: 56), drawRaptor)
+        addHiRes("raptor", 256, 256, fallbackDesign: CGSize(width: 56, height: 56), drawRaptor)
         add("raptorGlow", 220, 220, CGSize(width: 56, height: 56), drawRaptorGlow)
-        add("carrier", 280, 280, CGSize(width: 70, height: 70)) { ctx in drawCarrier(ctx, damaged: false) }
-        add("carrierHurt", 280, 280, CGSize(width: 70, height: 70)) { ctx in drawCarrier(ctx, damaged: true) }
+        addHiRes("carrier", 288, 288, fallbackDesign: CGSize(width: 70, height: 70)) { ctx in drawCarrier(ctx, damaged: false) }
+        addHiRes("carrierHurt", 288, 288, fallbackDesign: CGSize(width: 70, height: 70)) { ctx in drawCarrier(ctx, damaged: true) }
         add("carrierGlow", 280, 280, CGSize(width: 70, height: 70), drawCarrierGlow)
-        add("splitter", 220, 220, CGSize(width: 56, height: 56), drawSplitter)
+        addHiRes("splitter", 256, 256, fallbackDesign: CGSize(width: 56, height: 56), drawSplitter)
         add("splitterGlow", 220, 220, CGSize(width: 56, height: 56), drawSplitterGlow)
         add("shard", 120, 120, CGSize(width: 30, height: 30), drawShard)
         add("capsuleTwin", 160, 160, CGSize(width: 40, height: 40)) { ctx in drawCapsule(ctx, twin: true) }
@@ -160,6 +177,7 @@ enum Art {
         }
         add("logo", 2400, 520, CGSize(width: 1200, height: 260), drawLogo)
         add("vignetteBar", 256, 64, CGSize(width: 1, height: 1), drawBar)
+        RetroArt.register(add)
     }
 
     // MARK: Effects

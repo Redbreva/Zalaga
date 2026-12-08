@@ -92,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
                           defer: false)
         window.title = "ZALAGA"
         window.collectionBehavior = [.fullScreenPrimary]
-        window.contentMinSize = NSSize(width: 800, height: 500)
+        window.contentMinSize = NSSize(width: 960, height: 640)
         window.backgroundColor = .black
         window.delegate = self
         window.acceptsMouseMovedEvents = true

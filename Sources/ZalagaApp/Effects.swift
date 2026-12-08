@@ -38,8 +38,8 @@ struct FloatingText {
 
 /// Visual-only effects: particles, flashes, shake, floating score text.
 final class Effects {
-    static let spriteNames = ["dot", "spark", "smoke", "ring", "flare", "debris0", "debris1", "debris2", "debris3", "bolt"]
-    enum S { static let dot = 0, spark = 1, smoke = 2, ring = 3, flare = 4, debris = 5, bolt = 9 }
+    static let spriteNames = ["dot", "spark", "smoke", "ring", "flare", "debris0", "debris1", "debris2", "debris3", "bolt", "white"]
+    enum S { static let dot = 0, spark = 1, smoke = 2, ring = 3, flare = 4, debris = 5, bolt = 9, white = 10 }
 
     var particles: [Particle] = []
     var lights: [FlashLight] = []
@@ -98,6 +98,43 @@ final class Effects {
         }
         add(Particle(p: pos, v: .zero, life: 0.12, maxLife: 0.12, size0: 22, size1: 8, c0: glow(tint, 2.5), c1: glow(tint, 0),
                      sprite: S.dot))
+    }
+
+    func retroSparks(at pos: SIMD2<Float>, count: Int) {
+        let palette = [color(1, 0.94, 0.2), color(0.16, 0.96, 1), color(1, 1, 1), color(1, 0.2, 0.92)]
+        for i in 0..<count {
+            let a = r(0, 6.283)
+            let v = SIMD2(cosf(a), sinf(a)) * r(60, 180)
+            let life = r(0.18, 0.35)
+            let c = palette[i % palette.count]
+            add(Particle(p: pos, v: v, life: life, maxLife: life, size0: 5, size1: 3, c0: c, c1: c, sprite: S.white, drag: 2.0))
+        }
+    }
+
+    func retroExplosion(at pos: SIMD2<Float>, size: Float) {
+        let palette = [
+            color(1.0, 0.94, 0.18),
+            color(1.0, 0.18, 0.16),
+            color(0.15, 0.96, 1.0),
+            color(0.18, 0.45, 1.0),
+            color(1.0, 0.22, 0.94),
+            color(1.0, 1.0, 1.0)
+        ]
+        let ringCount = size > 0.9 ? 3 : 2
+        for ringIdx in 0..<ringCount {
+            let n = (ringIdx == 0 ? 10 : (ringIdx == 1 ? 16 : 20))
+            let baseSpeed: Float = (ringIdx == 0 ? 55 : (ringIdx == 1 ? 115 : 175)) * (0.7 + 0.35 * size)
+            for k in 0..<n {
+                let a = Float(k) / Float(n) * 6.283 + Float(ringIdx) * 0.25 + r(-0.18, 0.18)
+                let sp = baseSpeed * r(0.85, 1.15)
+                let v = SIMD2(cosf(a), sinf(a)) * sp
+                let life = r(0.26, 0.52)
+                let c = palette[(k + ringIdx) % palette.count]
+                let sz: Float = size > 0.9 ? r(5, 8) : r(4, 6.5)
+                add(Particle(p: pos + v * 0.04, v: v, life: life, maxLife: life, size0: sz, size1: 3,
+                             c0: c, c1: c * 0.6, sprite: S.white, drag: 2.2))
+            }
+        }
     }
 
     func muzzle(at pos: SIMD2<Float>, angle: Float, tint: RGBA) {
@@ -214,26 +251,27 @@ final class Effects {
         }
     }
 
-    func draw(into batch: inout SpriteBatch, additiveOnly: Bool? = nil) {
+    func draw(into batch: inout SpriteBatch, additiveOnly: Bool? = nil, xScale: Float = 1) {
         for p in particles {
             let t = 1 - p.life / p.maxLife
             let size = p.size0 + (p.size1 - p.size0) * t
             let c = lerp(p.c0, p.c1, t)
             let name = Effects.spriteNames[p.sprite]
+            let px = p.p.x * xScale, py = p.p.y
             if p.stretch > 0 {
                 let speed = simd_length(p.v)
                 let len = max(size, speed * 0.035 * p.stretch + size)
-                batch.sprite(name, x: p.p.x, y: p.p.y, w: len, h: max(2, size * 0.45), rotation: atan2f(p.v.y, p.v.x), color: c)
+                batch.sprite(name, x: px, y: py, w: len, h: max(2, size * 0.45), rotation: atan2f(p.v.y, p.v.x), color: c)
             } else {
-                batch.sprite(name, x: p.p.x, y: p.p.y, w: size, h: size, rotation: p.rot, color: c)
+                batch.sprite(name, x: px, y: py, w: size, h: size, rotation: p.rot, color: c)
             }
         }
     }
 
-    func drawTexts(into batch: inout SpriteBatch) {
+    func drawTexts(into batch: inout SpriteBatch, xScale: Float = 1) {
         for t in texts {
             let a = min(1, t.life * 2)
-            batch.text(t.text, x: t.p.x, y: t.p.y, size: 15, style: .display, align: .center,
+            batch.text(t.text, x: t.p.x * xScale, y: t.p.y, size: 15, style: .display, align: .center,
                        color: RGBA(t.color.x * a, t.color.y * a, t.color.z * a, a))
         }
     }

@@ -96,4 +96,39 @@ final class GameTests: XCTestCase {
         XCTAssertEqual(g.stage, 4, "challenge flyers leave and the stage ends")
         XCTAssertEqual(g.lives, 3, "nobody shoots in a challenge stage")
     }
+
+    func testQueenTractorBeamBuddyBoxesIntoDualShip() {
+        let g = Game(seed: 1)
+        g.debugSkipEntry()
+        let livesBefore = g.lives
+        g.debugStartBeam()
+        run(g, seconds: 0.1)
+        XCTAssertTrue(g.cannon.dualShip)
+        XCTAssertEqual(g.lives, livesBefore - 1)
+        g.step(InputState(fire: true), dt: 1.0 / 120)
+        XCTAssertEqual(g.bolts.count, 2, "dual ship fires parallel twin bolts")
+    }
+
+    func testDualShipAbsorbsHitLosingOneShip() {
+        let g = Game(seed: 1)
+        g.debugSkipEntry()
+        g.debugStartBeam()
+        run(g, seconds: 1.5)
+        XCTAssertTrue(g.cannon.dualShip)
+        g.debugDive(count: 1)
+        var absorbed = false
+        for _ in 0..<(120 * 5) {
+            if let diver = g.enemies.first(where: { $0.alive && $0.isDiving }) {
+                g.debugSetCannon(x: diver.position.x)
+            }
+            g.step(InputState(), dt: 1.0 / 120)
+            if !g.cannon.dualShip {
+                absorbed = true
+                break
+            }
+        }
+        XCTAssertTrue(absorbed)
+        XCTAssertTrue(g.cannon.alive)
+        XCTAssertEqual(g.phase, .playing)
+    }
 }

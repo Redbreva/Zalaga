@@ -36,12 +36,30 @@ final class GameScene {
     private var accumulator = 0.0
     private let fixedStep = 1.0 / 120.0
 
-    // The arena (600 x 800) sits in the middle of a fixed view; side panels hold the HUD.
+    // Unified 4:3 playfield (1066.67 x 800) across Modern HD, Arcade CRT, and BBC Micro modes.
     private let viewWorldHeight: Float = 860
-    private let cam = SIMD2<Float>(Float(Game.width / 2), 405)
+    private let minWorldWidth: Float = 1100
+    private let bbcArenaWidth: Float = Float(Game.height * 4.0 / 3.0)
     private var viewPoints = CGSize(width: 1440, height: 900)
     private var pixelHeight: Float = 1800
     private var warp: Float = 0
+    private var starScroll: Double = 0
+
+    private var isRetro: Bool { displayMode != .modern }
+    private var activeArenaWidth: Float { bbcArenaWidth }
+    private var worldXScale: Float { bbcArenaWidth / Float(Game.width) }
+    private var activeCam: SIMD2<Float> { SIMD2(bbcArenaWidth / 2, 405) }
+    private func wx(_ x: Float) -> Float { x * worldXScale }
+    private func wp(_ p: Vec2) -> SIMD2<Float> { SIMD2(Float(p.x) * worldXScale, Float(p.y)) }
+    private func wRot(_ heading: Double, inFormation: Bool) -> Float {
+        guard !inFormation else { return 0 }
+        let dx = cos(heading) * Double(worldXScale)
+        let dy = sin(heading)
+        let raw = Float(atan2(dy, dx)) - .pi / 2
+        guard isRetro else { return raw }
+        let step = Float.pi / 8
+        return (raw / step).rounded() * step
+    }
 
     // UI state
     private var menuIndex = 0
@@ -66,13 +84,19 @@ final class GameScene {
         audio.startSong(Song.title, loop: true)
     }
 
+    private var effectiveViewWorldHeight: Float {
+        let aspect = Float(max(1, viewPoints.width) / max(1, viewPoints.height))
+        let minW = viewWorldHeight * 4.0 / 3.0 + 40
+        return max(viewWorldHeight, minW / max(0.2, aspect))
+    }
+
     /// Points per world unit, and the arena's rectangle in view points.
-    private var scale: Float { Float(viewPoints.height) / viewWorldHeight }
+    private var scale: Float { Float(viewPoints.height) / effectiveViewWorldHeight }
     private var arenaRect: CGRect {
         let s = CGFloat(scale)
-        let left = viewPoints.width / 2 - CGFloat(Game.width) / 2 * s
-        let bottom = viewPoints.height / 2 - CGFloat(cam.y) * s
-        return CGRect(x: left, y: bottom, width: CGFloat(Game.width) * s, height: CGFloat(Game.height) * s)
+        let left = viewPoints.width / 2 - CGFloat(activeArenaWidth) / 2 * s
+        let bottom = viewPoints.height / 2 - CGFloat(activeCam.y) * s
+        return CGRect(x: left, y: bottom, width: CGFloat(activeArenaWidth) * s, height: CGFloat(Game.height) * s)
     }
 
     // MARK: Screens
@@ -83,6 +107,7 @@ final class GameScene {
         screen = .playing
         effects.reset()
         fade = 0
+        audio.tractorOn = false
         audio.startSong(nil, loop: false)
         handle(g.drainEvents())
         menuIndex = 0
@@ -92,6 +117,7 @@ final class GameScene {
         game = nil
         screen = .title
         effects.reset()
+        audio.tractorOn = false
         audio.startSong(Song.title, loop: true)
         menuIndex = 0
         fade = 0
@@ -101,6 +127,7 @@ final class GameScene {
         if screen == .playing {
             screen = .paused
             menuIndex = 0
+            audio.tractorOn = false
             input.clearAll()
         }
     }
@@ -137,13 +164,15 @@ final class GameScene {
 
         let wantWarp: Float = game?.phase == .stageClear ? 1 : 0
         warp += (wantWarp - warp) * min(1, Float(dt) * 2.5)
+        let scrollSpd: Double = displayMode == .modern ? (40 + 900 * Double(warp)) : (40 + 100 * Double(warp))
+        starScroll += dt * scrollSpd
         if var b = banner {
             b.time += dt
             banner = b.time < b.duration ? b : nil
         }
         effects.update(dt: Float(dt))
-        input.updateFeedback(thrust: 0, fuelFraction: Float(min(1, Double(game?.lives ?? 3) / 3)), alarm: false, time: time,
-                             active: screen == .playing)
+        input.updateFeedback(fuelFraction: Float(min(1, Double(game?.lives ?? 3) / 3)), alarm: false, time: time,
+                             active: screen == .playing && game?.phase != .gameOver)
         input.endFrame()
     }
 
@@ -255,10 +284,12 @@ final class GameScene {
         if m.pause {
             screen = .paused
             menuIndex = 0
+            audio.tractorOn = false
             return
         }
-        let state = input.gameplay(toArenaX: { [unowned self] p in
-            Double(self.cam.x) + (Double(p.x) - Double(self.viewPoints.width) / 2) / Double(self.scale)
+        let a = arenaRect
+        let state = input.gameplay(toArenaX: { p in
+            Double((p.x - a.minX) / max(1, a.width)) * Game.width
         })
         accumulator += dt
         var steps = 0
@@ -269,7 +300,8 @@ final class GameScene {
         }
         if steps == 12 { accumulator = 0 }
         handle(g.drainEvents())
-        if g.cannon.alive && g.phase != .gameOver {
+        audio.tractorOn = g.phase == .playing && g.enemies.contains { $0.alive && $0.isBeaming }
+        if displayMode == .modern && g.cannon.alive && g.phase != .gameOver {
             effects.exhaust(at: v2(g.cannon.position) - SIMD2(0, 18), dir: SIMD2(0, -1), shipVel: .zero, amount: 0.35, dt: Float(dt))
         }
         if g.phase == .gameOver {
@@ -287,36 +319,66 @@ final class GameScene {
 
     private func tint(_ k: EnemyKind) -> RGBA {
         switch k {
-        case .skitter: return color(1, 0.85, 0.35)
-        case .raptor: return color(1, 0.35, 0.55)
-        case .carrier: return color(0.35, 1, 0.7)
-        case .splitter, .shard: return color(1, 0.65, 0.2)
+        case .skitter: return color(0.30, 0.68, 1.0)
+        case .raptor: return color(1.0, 0.25, 0.35)
+        case .carrier: return color(0.45, 0.60, 1.0)
+        case .splitter, .shard: return color(0.30, 0.92, 1.0)
         }
     }
 
     private func handle(_ events: [GameEvent]) {
         guard let g = game else { return }
+        let retro = displayMode != .modern
         for e in events {
             switch e {
             case let .fired(p):
                 audio.shot()
-                effects.muzzle(at: v2(p), angle: .pi / 2, tint: color(0.5, 0.9, 1))
+                if !retro {
+                    effects.muzzle(at: v2(p), angle: .pi / 2, tint: color(0.5, 0.9, 1))
+                }
             case let .enemyFired(p):
                 audio.enemyShot(pan: pan(p))
             case let .enemyHit(p, _):
                 audio.clank(pan: pan(p))
-                effects.sparks(at: v2(p), normal: SIMD2(0, -1), count: 10, tint: color(0.8, 1, 0.9), speed: 160)
+                if retro {
+                    effects.retroSparks(at: v2(p), count: 8)
+                } else {
+                    effects.sparks(at: v2(p), normal: SIMD2(0, -1), count: 10, tint: color(0.8, 1, 0.9), speed: 160)
+                }
             case let .enemyDestroyed(p, kind, diving):
                 let size: Float = kind == .carrier ? 1.0 : (kind == .shard ? 0.4 : 0.6)
-                effects.explosion(at: v2(p), size: size, tint: tint(kind), debris: kind == .carrier ? 8 : 4, gravity: 0)
+                if retro {
+                    effects.retroExplosion(at: v2(p), size: size)
+                } else {
+                    effects.explosion(at: v2(p), size: size, tint: tint(kind), debris: kind == .carrier ? 8 : 4, gravity: 0)
+                }
                 audio.explosion(big: kind == .carrier, pan: pan(p))
                 if diving { input.rumble(intensity: 0.35, sharpness: 0.5) }
             case let .split(p):
                 audio.split()
-                effects.add(Particle(p: v2(p), v: .zero, life: 0.3, maxLife: 0.3, size0: 10, size1: 70,
-                                     c0: glow(color(1, 0.65, 0.2), 2), c1: glow(color(1, 0.65, 0.2), 0), sprite: Effects.S.ring))
+                if retro {
+                    effects.retroSparks(at: v2(p), count: 12)
+                } else {
+                    effects.add(Particle(p: v2(p), v: .zero, life: 0.3, maxLife: 0.3, size0: 10, size1: 70,
+                                         c0: glow(color(1, 0.65, 0.2), 2), c1: glow(color(1, 0.65, 0.2), 0), sprite: Effects.S.ring))
+                }
             case let .dive(p):
                 audio.dive(pan: pan(p))
+            case .tractorBeam:
+                break
+            case .buddyBoxed:
+                audio.capsule()
+                banner = Banner(title: "BUDDY BOXED!", subtitle: isRetro ? "DUAL SHIP" : "DUAL STARFIGHTER",
+                                time: 0, duration: 2.0, tint: color(0.3, 0.95, 1))
+                input.rumble(intensity: 0.5, sharpness: 0.6, duration: 0.12)
+            case let .dualShipHit(p):
+                if retro {
+                    effects.retroExplosion(at: v2(p), size: 1.0)
+                } else {
+                    effects.explosion(at: v2(p), size: 1.0, tint: color(0.5, 0.85, 1), debris: 10, gravity: 0)
+                }
+                audio.explosion(big: true, pan: pan(p))
+                input.rumble(intensity: 0.7, sharpness: 0.4, duration: 0.35)
             case .capsuleDropped:
                 audio.capsuleDrop()
             case let .capsuleCollected(kind):
@@ -326,17 +388,27 @@ final class GameScene {
                 input.rumble(intensity: 0.5, sharpness: 0.6, duration: 0.1)
             case let .shieldHit(p):
                 audio.shieldHit()
-                effects.sparks(at: v2(p), normal: SIMD2(0, 1), count: 16, tint: color(0.4, 0.9, 1), speed: 220)
+                if retro {
+                    effects.retroSparks(at: v2(p), count: 12)
+                } else {
+                    effects.sparks(at: v2(p), normal: SIMD2(0, 1), count: 16, tint: color(0.4, 0.9, 1), speed: 220)
+                }
             case let .cannonDestroyed(p):
-                effects.explosion(at: v2(p), size: 1.4, tint: color(0.5, 0.85, 1), debris: 14, gravity: 0)
-                effects.screenFlash = color(1, 0.6, 0.3) * 0.5
+                if retro {
+                    effects.retroExplosion(at: v2(p), size: 1.3)
+                } else {
+                    effects.explosion(at: v2(p), size: 1.4, tint: color(0.5, 0.85, 1), debris: 14, gravity: 0)
+                    effects.screenFlash = color(1, 0.6, 0.3) * 0.5
+                }
                 audio.explosion(big: true, pan: pan(p))
                 input.rumble(intensity: 1, sharpness: 0.3, duration: 0.6)
             case let .stageStarted(n, challenge):
                 audio.startSong(Song.stageStart, loop: false)
+                let sub = challenge ? "They will not fire. Hit as many as you can."
+                                    : (isRetro ? "Player One Ready" : (n == 1 ? "Here they come" : ""))
                 banner = Banner(title: challenge ? "CHALLENGE STAGE" : "STAGE \(n)",
-                                subtitle: challenge ? "They will not fire. Hit as many as you can." : (n == 1 ? "Here they come" : ""),
-                                time: 0, duration: 2.4, tint: challenge ? color(1, 0.85, 0.35) : Self.frameColour)
+                                subtitle: sub, time: 0, duration: 2.4,
+                                tint: isRetro ? color(0.25, 0.95, 1) : (challenge ? color(1, 0.85, 0.35) : Self.frameColour))
             case let .stageCleared(_, hits, bonus):
                 if g.isChallenge {
                     banner = Banner(title: hits == 40 ? "PERFECT!" : "HITS  \(hits) / 40", subtitle: "Bonus \(bonus)", time: 0, duration: 2.6,
@@ -359,10 +431,10 @@ final class GameScene {
     func buildFrame(_ frame: FrameData) {
         frame.reset()
         let aspect = Float(viewPoints.width / max(1, viewPoints.height))
-        let viewH = viewWorldHeight, viewW = viewH * aspect
+        let viewH = effectiveViewWorldHeight, viewW = viewH * aspect
         var shakeOff = SIMD2<Float>(0, 0)
         if effects.shake > 0 { shakeOff = SIMD2(effects.r(-1, 1), effects.r(-1, 1)) * effects.shake * 0.6 }
-        let c = cam + shakeOff
+        let c = activeCam + shakeOff
         frame.worldXform = SIMD4(c.x, c.y, 2 / viewW, 2 / viewH)
         let W = Float(viewPoints.width), H = Float(viewPoints.height)
         frame.hudXform = SIMD4(W / 2, H / 2, 2 / W, 2 / H)
@@ -371,11 +443,12 @@ final class GameScene {
         var world = SpriteBatch(atlas: atlas)
         var hud = SpriteBatch(atlas: atlas)
         if let g = game, screen != .title { drawWorld(g, into: &world) } else { drawTitleFormation(into: &world) }
-        effects.draw(into: &world)
-        effects.drawTexts(into: &world)
+        effects.draw(into: &world, xScale: worldXScale)
+        effects.drawTexts(into: &world, xScale: worldXScale)
 
         switch screen {
-        case .title: drawTitle(into: &hud, W: W, H: H)
+        case .title:
+            if isRetro { drawBBCTitle(into: &hud, W: W, H: H) } else { drawTitle(into: &hud, W: W, H: H) }
         case .playing: if let g = game { drawHUD(g, into: &hud, W: W, H: H) }
         case .paused:
             if let g = game { drawHUD(g, into: &hud, W: W, H: H) }
@@ -387,16 +460,17 @@ final class GameScene {
         }
         frame.world = world.items
         frame.hud = hud.items
-        frame.composite.a = SIMD4(Float(displayMode.rawValue), displayMode == .crt ? 1.0 : 0.85, Float(time), fade)
+        let bloomAmt: Float = displayMode == .modern ? 0.85 : (displayMode == .crt ? 0.25 : 0.0)
+        frame.composite.a = SIMD4(Float(displayMode.rawValue), bloomAmt, Float(time), fade)
         frame.composite.flash = effects.screenFlash
     }
 
     private func backdropUniforms(cam c: SIMD2<Float>, viewW: Float, viewH: Float) -> TerrainUniforms {
         var u = TerrainUniforms()
         u.cam = SIMD4(c.x, c.y, viewW, viewH)
-        u.params = SIMD4(Float(time), 40 + 900 * warp, viewH / max(1, pixelHeight), 2.3)
+        u.params = SIMD4(Float(time), Float(starScroll), viewH / max(1, pixelHeight), 2.3)
         let alert: Float = (game?.lives ?? 3) == 0 && screen == .playing ? 0.3 : 0
-        u.level = SIMD4(Float(Game.width), Float(Game.height), warp, alert)
+        u.level = SIMD4(activeArenaWidth, Float(Game.height), warp, alert)
         u.rockA = color(0.35, 0.12, 0.55)
         u.rockB = color(0.08, 0.3, 0.55)
         u.rockC = color(0.85, 0.5, 0.35)
@@ -404,6 +478,8 @@ final class GameScene {
         u.skyTop = color(0.0, 0.0, 0.03)
         u.skyBottom = color(0.03, 0.02, 0.08)
         u.cave = color(0.03, 0.035, 0.06)
+        u.planet.x = isRetro ? 1 : 0
+        u.planet.y = isRetro ? 1 : 0
         var lights: [(SIMD4<Float>, SIMD4<Float>)] = []
         for l in effects.lights {
             let k = l.life / l.maxLife
@@ -415,131 +491,365 @@ final class GameScene {
 
     // MARK: World drawing
 
-    private func spriteName(_ kind: EnemyKind, health: Int) -> (String, String, Float) {
+    private func spriteName(_ kind: EnemyKind, health: Int, animFrame: Int = 0) -> (String, Float, Float) {
+        let retro = isRetro
+        func art(_ name: String, animated: Bool = false) -> String {
+            guard retro else { return name }
+            let base = "retro" + name.prefix(1).uppercased() + name.dropFirst()
+            return animated ? "\(base)\(animFrame)" : base
+        }
         switch kind {
-        case .skitter: return ("skitter", "skitterGlow", 30)
-        case .raptor: return ("raptor", "raptorGlow", 34)
-        case .carrier: return (health < 2 ? "carrierHurt" : "carrier", "carrierGlow", 44)
-        case .splitter: return ("splitter", "splitterGlow", 34)
-        case .shard: return ("shard", "splitterGlow", 18)
+        case .skitter: return (art("skitter", animated: true), retro ? 48 : 54, retro ? 36 : 54)
+        case .raptor: return (art("raptor", animated: true), retro ? 50 : 58, retro ? 38 : 58)
+        case .carrier: return (art(health < 2 ? "carrierHurt" : "carrier", animated: true), retro ? 64 : 74, retro ? 48 : 74)
+        case .splitter: return (art("splitter"), retro ? 50 : 56, retro ? 38 : 56)
+        case .shard: return (art("shard"), retro ? 24 : 26, retro ? 24 : 26)
         }
     }
 
-    private func drawEnemy(_ kind: EnemyKind, damaged: Bool, at p: SIMD2<Float>, rotation: Float, flap: Float, flash: Float,
-                           into b: inout SpriteBatch) {
-        let (name, glowName, size) = spriteName(kind, health: damaged ? 1 : 2)
-        // Wing-beat: a subtle width pulse sells the "alive" feel without frames.
-        let w = size * (1 + 0.06 * flap)
-        b.sprite(name, x: p.x, y: p.y, w: w, h: size, rotation: rotation)
-        b.sprite(glowName, x: p.x, y: p.y, w: w, h: size, rotation: rotation, color: glow(tint(kind), 1.5))
-        if flash > 0 { b.sprite(name, x: p.x, y: p.y, w: w, h: size, rotation: rotation, color: glow(color(1, 1, 1), flash * 6)) }
+    private func drawEnemy(_ kind: EnemyKind, damaged: Bool, at p: SIMD2<Float>, rotation: Float, flap: Float, animFrame: Int,
+                           flash: Float, into b: inout SpriteBatch) {
+        let (name, wSize, hSize) = spriteName(kind, health: damaged ? 1 : 2, animFrame: animFrame)
+        let w = isRetro ? wSize : wSize * (1 + 0.05 * flap)
+        if !isRetro {
+            b.sprite("dot", x: p.x, y: p.y, w: w * 1.4, h: hSize * 1.4, color: glow(tint(kind), 0.18))
+        }
+        b.sprite(name, x: p.x, y: p.y, w: w, h: hSize, rotation: rotation)
+        if flash > 0 { b.sprite(name, x: p.x, y: p.y, w: w, h: hSize, rotation: rotation, color: glow(color(1, 1, 1), flash * 6)) }
+    }
+
+    private func drawTractorBeam(origin: SIMD2<Float>, elapsed: Float, into b: inout SpriteBatch) {
+        let maxDrop = min(Float(235), origin.y - 42)
+        guard maxDrop > 20 else { return }
+        let extend = min(Float(1), elapsed / 0.35)
+        let beamH = maxDrop * extend
+        let retro = isRetro
+        let bars = 16
+        let stepH = beamH / Float(bars)
+        let phase = Int(Float(time) * 14)
+        let beamColors = [
+            color(0.16, 0.96, 1.0),
+            color(0.22, 0.50, 1.0),
+            color(1.0, 0.24, 0.94),
+            color(1.0, 0.94, 0.18)
+        ]
+        for k in 0..<bars {
+            let f = Float(k) / Float(bars - 1)
+            let halfW: Float = 14 + f * 42
+            let y = origin.y - (Float(k) + 1) * stepH
+            if retro {
+                let c = beamColors[(phase + k) % beamColors.count]
+                b.rect(x: origin.x - halfW, y: y + 1.5, w: halfW * 2, h: max(2.5, stepH * 0.55), color: c)
+            } else {
+                let c = k % 2 == 0 ? color(0.3, 0.9, 1) : color(0.75, 0.35, 1)
+                let pulse: Float = 0.55 + 0.45 * sinf(Float(time) * 16 - Float(k) * 0.6)
+                b.rect(x: origin.x - halfW, y: y + 1, w: halfW * 2, h: max(3, stepH * 0.65), color: glow(c, 0.9 * pulse))
+            }
+        }
     }
 
     private func drawWorld(_ g: Game, into b: inout SpriteBatch) {
         let t = Float(time)
+        let retro = isRetro
         for e in g.enemies where e.alive {
             if case .waiting = e.mode { continue }
+            if case let .beaming(bt) = e.mode {
+                drawTractorBeam(origin: wp(e.position) - SIMD2(0, 18), elapsed: Float(bt), into: &b)
+            }
             let flap = sinf(t * 9 + Float(e.col) * 0.7)
-            drawEnemy(e.kind, damaged: e.health < 2, at: v2(e.position), rotation: Float(e.heading) - .pi / 2, flap: flap,
-                      flash: Float(e.flash), into: &b)
+            let anim = Int(t * 3.5 + Float(max(0, e.col)) * 0.25) % 2
+            drawEnemy(e.kind, damaged: e.health < 2, at: wp(e.position), rotation: wRot(e.heading, inFormation: e.inFormation || e.isBeaming),
+                      flap: flap, animFrame: anim, flash: Float(e.flash), into: &b)
         }
         for c in g.capsules {
-            let p = v2(c.position)
-            b.sprite("dot", x: p.x, y: p.y, w: 46, h: 46, color: glow(c.kind == .twin ? color(1, 0.7, 0.25) : color(0.35, 0.85, 1), 0.6))
-            b.sprite(c.kind == .twin ? "capsuleTwin" : "capsuleShield", x: p.x, y: p.y, w: 24, h: 24, rotation: t * 1.5)
+            let p = wp(c.position)
+            if !retro {
+                b.sprite("dot", x: p.x, y: p.y, w: 50, h: 50, color: glow(c.kind == .twin ? color(1, 0.7, 0.25) : color(0.35, 0.85, 1), 0.6))
+            }
+            let capSprite = retro ? (c.kind == .twin ? "retroCapsuleTwin" : "retroCapsuleShield") : (c.kind == .twin ? "capsuleTwin" : "capsuleShield")
+            b.sprite(capSprite, x: p.x, y: p.y, w: 32, h: retro ? 24 : 32, rotation: retro ? 0 : t * 1.5)
         }
         for bolt in g.enemyBolts {
-            let p = v2(bolt.position)
-            let flick = 0.75 + 0.25 * sinf(t * 40 + p.x)
-            b.sprite("dot", x: p.x, y: p.y, w: 14, h: 14, color: glow(color(1, 0.35, 0.25), 2.2 * flick))
-            b.sprite("dot", x: p.x, y: p.y, w: 5, h: 5, color: glow(color(1, 1, 0.9), 2))
+            let p = wp(bolt.position)
+            if retro {
+                b.rect(x: p.x - 3, y: p.y - 5.5, w: 6, h: 11, color: color(1, 0.94, 0.25))
+                b.rect(x: p.x - 1.5, y: p.y - 3, w: 3, h: 6, color: color(1, 1, 1))
+            } else {
+                let flick = 0.75 + 0.25 * sinf(t * 40 + p.x)
+                b.sprite("dot", x: p.x, y: p.y, w: 14, h: 14, color: glow(color(1, 0.35, 0.25), 2.2 * flick))
+                b.sprite("dot", x: p.x, y: p.y, w: 5, h: 5, color: glow(color(1, 1, 0.9), 2))
+            }
         }
         for bolt in g.bolts {
-            let p = v2(bolt.position)
-            b.segment("bolt", from: p - SIMD2(0, 16), to: p + SIMD2(0, 6), thickness: 6, color: glow(color(0.55, 0.95, 1), 3))
-            b.sprite("dot", x: p.x, y: p.y, w: 12, h: 12, color: glow(color(0.5, 0.9, 1), 0.6))
+            let p = wp(bolt.position)
+            if retro {
+                b.rect(x: p.x - 3, y: p.y - 7, w: 6, h: 14, color: color(1, 0.22, 0.94))
+                b.rect(x: p.x - 1.2, y: p.y - 5, w: 2.4, h: 10, color: color(1, 1, 1))
+            } else {
+                b.segment("bolt", from: p - SIMD2(0, 16), to: p + SIMD2(0, 6), thickness: 6, color: glow(color(0.55, 0.95, 1), 3))
+                b.sprite("dot", x: p.x, y: p.y, w: 12, h: 12, color: glow(color(0.5, 0.9, 1), 0.6))
+            }
         }
         if g.cannon.alive {
-            let p = v2(g.cannon.position)
-            let tilt = Float(-g.cannon.vx / 460) * 0.18
-            b.sprite("lancer", x: p.x, y: p.y, w: 44, h: 44, rotation: tilt)
-            b.sprite("lancerGlow", x: p.x, y: p.y, w: 44, h: 44, rotation: tilt, color: glow(color(0.5, 0.85, 1), 1.6))
-            if g.cannon.twinTime > 0 {
+            let blinkSkip = g.cannon.invulnTime > 0 && Int(t * 16) % 2 == 1
+            let p = wp(g.cannon.position)
+            let tilt = retro ? Float(0) : Float(-g.cannon.vx / 460) * 0.14
+            if !blinkSkip {
+                if g.cannon.dualShip {
+                    let sep: Float = retro ? 26 : 28
+                    let sw: Float = retro ? 54 : 54
+                    let sh: Float = retro ? 40 : 54
+                    for s: Float in [-1, 1] {
+                        let sp = SIMD2(p.x + s * sep, p.y)
+                        if !retro {
+                            b.sprite("dot", x: sp.x, y: sp.y, w: sw * 1.45, h: sh * 1.45, color: glow(color(0.45, 0.85, 1), 0.20))
+                        }
+                        b.sprite(retro ? "retroLancer" : "lancer", x: sp.x, y: sp.y, w: sw, h: sh, rotation: tilt)
+                    }
+                } else {
+                    let sw: Float = retro ? 56 : 62
+                    let sh: Float = retro ? 42 : 62
+                    if !retro {
+                        b.sprite("dot", x: p.x, y: p.y, w: sw * 1.45, h: sh * 1.45, color: glow(color(0.45, 0.85, 1), 0.22))
+                    }
+                    b.sprite(retro ? "retroLancer" : "lancer", x: p.x, y: p.y, w: sw, h: sh, rotation: tilt)
+                }
+            }
+            if g.cannon.twinTime > 0 && !g.cannon.dualShip {
                 for s: Float in [-1, 1] {
-                    b.sprite("dot", x: p.x + s * 11, y: p.y + 20, w: 10, h: 10, color: glow(color(1, 0.7, 0.25), 1.4))
+                    let dx = wx(s * 11)
+                    if retro {
+                        b.rect(x: p.x + dx - 2.5, y: p.y + 18, w: 5, h: 5, color: color(1, 0.75, 0.2))
+                    } else {
+                        b.sprite("dot", x: p.x + dx, y: p.y + 22, w: 12, h: 12, color: glow(color(1, 0.7, 0.25), 1.5))
+                    }
                 }
             }
             if g.cannon.shieldTime > 0 {
                 let blink: Float = g.cannon.shieldTime < 3 && Int(time * 8) % 2 == 0 ? 0.3 : 1
-                b.sprite("shieldBubble", x: p.x, y: p.y, w: 64, h: 64, rotation: t, color: glow(color(0.35, 0.85, 1), 0.9 * blink))
+                let shieldW: Float = g.cannon.dualShip ? (retro ? 104 : 106) : (retro ? 78 : 76)
+                let shieldH: Float = retro ? 60 : 68
+                b.sprite(retro ? "retroShieldBubble" : "shieldBubble", x: p.x, y: p.y, w: shieldW, h: shieldH,
+                         rotation: retro ? 0 : t, color: glow(color(0.35, 0.85, 1), (retro ? 1.0 : 0.9) * blink))
             }
         }
     }
 
-    /// The title screen shows a slice of the formation breathing behind the menu.
+    /// The title screen shows a 4:3 showcase row above the menu columns.
     private func drawTitleFormation(into b: inout SpriteBatch) {
         let t = Float(time)
-        let spread = 1 + 0.09 * sinf(t * 1.7)
-        let rows: [(EnemyKind, [Int])] = [(.carrier, [3, 4, 5, 6]), (.raptor, Array(1...8)), (.skitter, Array(0...9))]
-        for (r, row) in rows.enumerated() {
-            for col in row.1 {
-                let x = 300 + (Float(col) - 4.5) * 50 * spread
-                let y = 560 - Float(r) * 46
-                drawEnemy(row.0, damaged: false, at: SIMD2(x, y), rotation: 0, flap: sinf(t * 9 + Float(col)), flash: 0, into: &b)
-            }
+        let anim = Int(t * 3.5) % 2
+        let parade: [EnemyKind] = [.carrier, .raptor, .skitter, .splitter, .skitter, .raptor, .carrier]
+        for (i, kind) in parade.enumerated() {
+            let x = wx(120 + Float(i) * 60 + 18 * sinf(t * 1.4))
+            drawEnemy(kind, damaged: false, at: SIMD2(x, 600), rotation: 0, flap: sinf(t * 4 + Float(i)), animFrame: anim, flash: 0, into: &b)
         }
     }
 
     // MARK: HUD
 
     private func drawHUD(_ g: Game, into h: inout SpriteBatch, W: Float, H: Float) {
-        let s = max(0.65, min(1.6, H / 900))
+        if isRetro {
+            drawBBCHUD(g, into: &h, W: W, H: H)
+            return
+        }
         let a = arenaRect
-        let leftX = Float(a.minX) / 2, rightX = (Float(a.maxX) + W) / 2
+        let left = Float(a.minX), bot = Float(a.minY), aw = Float(a.width)
+        let s = aw / bbcArenaWidth
+        let cx = Float(a.midX)
         let label = color(0.6, 0.68, 0.85)
         let bright = color(0.95, 0.97, 1)
         let hi = max(g.score, scores.entries.first?.score ?? 0)
 
-        h.text("SCORE", x: leftX, y: H - 80 * s, size: 15 * s, style: .body, align: .center, color: label, tracking: 3 * s)
-        h.glowText(String(format: "%07d", g.score), x: leftX, y: H - 118 * s, size: 34 * s, style: .mono, color: bright, glowStrength: 0.3)
-        h.text("HIGH SCORE", x: leftX, y: H - 180 * s, size: 15 * s, style: .body, align: .center, color: color(1, 0.45, 0.4), tracking: 3 * s)
-        h.glowText(String(format: "%07d", hi), x: leftX, y: H - 218 * s, size: 30 * s, style: .mono, color: bright * 0.85, glowStrength: 0.2)
-        // Accuracy
-        let ratio = g.shotsFired > 0 ? Double(g.hits) / Double(g.shotsFired) * 100 : 0
-        h.text("HIT RATIO", x: leftX, y: H - 290 * s, size: 13 * s, style: .body, align: .center, color: label, tracking: 2 * s)
-        h.text(String(format: "%.0f%%", ratio), x: leftX, y: H - 316 * s, size: 20 * s, style: .mono, align: .center, color: bright * 0.8)
+        // Sleek 4:3 Modern HD top & bottom bars
+        let right = Float(a.maxX)
+        let topLabelY = bot + 802 * s
+        let topValY = bot + 774 * s
+        h.text("SCORE", x: left + 36 * s, y: topLabelY, size: 13 * s, style: .body, align: .left, color: label, tracking: 2.5 * s)
+        h.glowText(String(format: "%07d", g.score), x: left + 36 * s, y: topValY, size: 24 * s, style: .mono, align: .left,
+                   color: bright, glowStrength: 0.35)
 
-        h.text(g.isChallenge ? "CHALLENGE" : "STAGE", x: rightX, y: H - 80 * s, size: 15 * s, style: .body, align: .center,
-               color: label, tracking: 3 * s)
-        h.glowText("\(g.stage)", x: rightX, y: H - 126 * s, size: 44 * s, style: .display, color: Self.frameColour, glowStrength: 0.5)
-        // Stage badges: one chevron per stage, a big one every fifth
+        h.text("HIGH SCORE", x: cx, y: topLabelY, size: 13 * s, style: .body, align: .center, color: color(1, 0.45, 0.4), tracking: 2.5 * s)
+        h.glowText(String(format: "%07d", hi), x: cx, y: topValY, size: 24 * s, style: .mono, align: .center,
+                   color: bright * 0.9, glowStrength: 0.25)
+
+        h.text(g.isChallenge ? "CHALLENGE" : "STAGE", x: right - 36 * s, y: topLabelY, size: 13 * s, style: .body, align: .right,
+               color: label, tracking: 2.5 * s)
+        h.glowText("\(g.stage)", x: right - 36 * s, y: topValY, size: 28 * s, style: .display, align: .right,
+                   color: Self.frameColour, glowStrength: 0.5)
+
+        // Bottom bar: PS5 reserve ships on left, status badges center, stage badges + hit ratio on right
+        let botShipY = bot + 16 * s
+        for i in 0..<min(g.lives, 6) {
+            h.sprite("lancer", x: left + (56 + Float(i) * 44) * s, y: botShipY, w: 34 * s, h: 34 * s)
+        }
+        var badges: [(String, RGBA)] = []
+        if g.cannon.dualShip { badges.append(("DUAL SHIP", color(0.35, 0.95, 1))) }
+        if g.cannon.twinTime > 0 { badges.append((String(format: "TWIN %.0f", ceil(g.cannon.twinTime)), color(1, 0.7, 0.25))) }
+        if g.cannon.shieldTime > 0 { badges.append((String(format: "SHIELD %.0f", ceil(g.cannon.shieldTime)), color(0.35, 0.85, 1))) }
+        if !badges.isEmpty {
+            let status = badges.map(\.0).joined(separator: "   ")
+            h.text(status, x: cx, y: bot + 8 * s, size: 15 * s, style: .mono, align: .center, color: badges[0].1)
+        }
+        let ratio = g.shotsFired > 0 ? Double(g.hits) / Double(g.shotsFired) * 100 : 0
+        h.text(String(format: "HIT %.0f%%", ratio), x: right - 36 * s, y: bot + 8 * s, size: 15 * s, style: .mono, align: .right,
+               color: bright * 0.85)
+
         let fives = g.stage / 5, ones = g.stage % 5
-        var bx = rightX - Float(fives + ones - 1) * 9 * s
+        var bx = right - 125 * s - Float(max(0, fives + ones - 1)) * 16 * s
         for k in 0..<(fives + ones) {
             let big = k < fives
-            let size: Float = big ? 20 : 13
-            h.sprite("shard", x: bx, y: H - 166 * s, w: size * s, h: size * s, rotation: .pi, color: big ? color(1, 0.8, 0.3) : color(1, 0.5, 0.3))
-            bx += 18 * s
-        }
-        h.text("SHIPS", x: rightX, y: H - 220 * s, size: 15 * s, style: .body, align: .center, color: label, tracking: 3 * s)
-        for i in 0..<min(g.lives, 6) {
-            h.sprite("lancer", x: rightX + (Float(i) - Float(min(g.lives, 6) - 1) / 2) * 34 * s, y: H - 252 * s, w: 30 * s, h: 30 * s)
-        }
-        if g.cannon.twinTime > 0 {
-            h.text(String(format: "TWIN  %.0f", ceil(g.cannon.twinTime)), x: rightX, y: H - 310 * s, size: 15 * s, style: .mono,
-                   align: .center, color: color(1, 0.7, 0.25))
-        }
-        if g.cannon.shieldTime > 0 {
-            h.text(String(format: "SHIELD  %.0f", ceil(g.cannon.shieldTime)), x: rightX, y: H - 336 * s, size: 15 * s, style: .mono,
-                   align: .center, color: color(0.35, 0.85, 1))
+            let sz: Float = big ? 18 : 12
+            h.sprite("shard", x: bx, y: bot + 15 * s, w: sz * s, h: sz * s, rotation: .pi,
+                     color: big ? color(1, 0.8, 0.3) : color(1, 0.5, 0.3))
+            bx += 16 * s
         }
 
-        if let bn = banner { drawBanner(bn, into: &h, W: W, H: H, s: s) }
+        if let bn = banner { drawBanner(bn, into: &h, W: W, H: H, s: max(0.55, s)) }
         if g.phase == .gameOver {
             let al = Float(min(1, g.phaseTime))
-            h.glowText("GAME OVER", x: W / 2, y: H / 2, size: 64 * s, style: .display, color: color(1, 0.35, 0.3) * al, glowStrength: 0.8,
-                       tracking: 8 * s)
+            h.glowText("GAME OVER", x: cx, y: H / 2, size: min(64 * s, aw * 0.12), style: .display,
+                       color: color(1, 0.35, 0.3) * al, glowStrength: 0.8, tracking: 8 * s)
         }
+    }
+
+    private func bbcInputCode() -> String {
+        switch input.lastDevice {
+        case .playstation, .xbox, .gamepad: return "J"
+        case .mouse: return "M"
+        case .keyboard: return "K"
+        }
+    }
+
+    private func drawBBCHUD(_ g: Game, into h: inout SpriteBatch, W: Float, H: Float) {
+        let a = arenaRect
+        let left = Float(a.minX), right = Float(a.maxX), bot = Float(a.minY), aw = Float(a.width)
+        let s = aw / bbcArenaWidth
+        let hi = max(g.score, scores.entries.first?.score ?? 0)
+        let scoreStr = g.score == 0 ? "00" : "\(g.score)"
+        let hiStr = hi == 0 ? "00" : "\(hi)"
+        let red = color(1.0, 0.18, 0.16)
+        let yellow = color(1.0, 0.94, 0.18)
+        let cyan = color(0.15, 0.96, 1.0)
+        let magenta = color(1.0, 0.24, 0.94)
+
+        let topY = bot + 784 * s
+        h.text("1UP", x: left + 36 * s, y: topY, size: 22 * s, style: .mono, align: .left, color: red, tracking: 1.5 * s)
+        h.text(scoreStr, x: left + 124 * s, y: topY, size: 22 * s, style: .mono, align: .left, color: yellow, tracking: 1.5 * s)
+
+        h.text("HI", x: left + aw * 0.44, y: topY, size: 22 * s, style: .mono, align: .right, color: red, tracking: 1.5 * s)
+        h.text(hiStr, x: left + aw * 0.46, y: topY, size: 22 * s, style: .mono, align: .left, color: cyan, tracking: 1.5 * s)
+
+        h.text(g.isChallenge ? "CHAL" : "STAGE", x: right - 98 * s, y: topY, size: 22 * s, style: .mono, align: .right, color: red, tracking: 1.5 * s)
+        h.text("\(g.stage)", x: right - 36 * s, y: topY, size: 22 * s, style: .mono, align: .right, color: yellow, tracking: 1.5 * s)
+
+        // Bottom bar: reserve starfighters on left, controller/stage tag on right
+        let botY = bot + 15 * s
+        for i in 0..<min(g.lives, 6) {
+            h.sprite("retroLancer", x: left + (56 + Float(i) * 44) * s, y: botY, w: 38 * s, h: 28 * s)
+        }
+        var rightCursor = right - 36 * s
+        h.text("\(g.stage)", x: rightCursor, y: bot + 6 * s, size: 22 * s, style: .mono, align: .right, color: yellow)
+        rightCursor -= h.textWidth("\(g.stage)", size: 22 * s, style: .mono) + 3 * s
+        h.text(bbcInputCode(), x: rightCursor, y: bot + 6 * s, size: 22 * s, style: .mono, align: .right, color: magenta)
+
+        var statusParts: [String] = []
+        if g.cannon.dualShip { statusParts.append("DUAL") }
+        if g.cannon.twinTime > 0 { statusParts.append(String(format: "TWIN %.0f", ceil(g.cannon.twinTime))) }
+        if g.cannon.shieldTime > 0 { statusParts.append(String(format: "SHIELD %.0f", ceil(g.cannon.shieldTime))) }
+        if !statusParts.isEmpty {
+            h.text(statusParts.joined(separator: "  "), x: left + aw * 0.52, y: bot + 7 * s, size: 17 * s, style: .mono,
+                   align: .center, color: cyan, tracking: 1 * s)
+        }
+
+        if let bn = banner {
+            let inT = Float(min(1, bn.time * 5)), outT = Float(min(1, (bn.duration - bn.time) * 4))
+            let al = min(inT, outT)
+            let by = bot + 410 * s
+            h.text(bn.title, x: Float(a.midX), y: by, size: 30 * s, style: .mono, align: .center, color: cyan * al, tracking: 3 * s)
+            if !bn.subtitle.isEmpty {
+                h.text(bn.subtitle.uppercased(), x: Float(a.midX), y: by - 36 * s, size: 17 * s, style: .mono, align: .center,
+                       color: color(0.95, 0.97, 1) * al, tracking: 1.5 * s)
+            }
+        }
+        if g.phase == .gameOver {
+            let al = Float(min(1, g.phaseTime))
+            h.text("GAME OVER", x: Float(a.midX), y: H / 2, size: 42 * s, style: .mono, align: .center,
+                   color: red * al, tracking: 4 * s)
+        }
+    }
+
+    private func drawBBCTitle(into h: inout SpriteBatch, W: Float, H: Float) {
+        let a = arenaRect
+        let left = Float(a.minX), right = Float(a.maxX), bot = Float(a.minY), aw = Float(a.width)
+        let cx = Float(a.midX), s = aw / bbcArenaWidth
+        let hi = scores.entries.first?.score ?? 0
+        let red = color(1.0, 0.18, 0.16)
+        let yellow = color(1.0, 0.94, 0.18)
+        let cyan = color(0.15, 0.96, 1.0)
+        let magenta = color(1.0, 0.24, 0.94)
+
+        let topY = bot + 784 * s
+        h.text("1UP", x: left + 36 * s, y: topY, size: 22 * s, style: .mono, align: .left, color: red, tracking: 1.5 * s)
+        h.text("00", x: left + 124 * s, y: topY, size: 22 * s, style: .mono, align: .left, color: yellow, tracking: 1.5 * s)
+        h.text("HI", x: left + aw * 0.44, y: topY, size: 22 * s, style: .mono, align: .right, color: red, tracking: 1.5 * s)
+        h.text(hi == 0 ? "00" : "\(hi)", x: left + aw * 0.46, y: topY, size: 22 * s, style: .mono, align: .left, color: cyan, tracking: 1.5 * s)
+        h.text("(C) '83", x: right - 36 * s, y: topY, size: 19 * s, style: .mono, align: .right, color: cyan, tracking: 1 * s)
+
+        let logoW = min(aw * 0.56, 560 * s), logoH = logoW * 260 / 1200
+        h.sprite("logo", x: cx, y: bot + 705 * s, w: logoW, h: logoH)
+
+        // Two clean columns below the showcase row: Scoring left, Heroes/Controls right
+        let colL = left + aw * 0.26, colR = left + aw * 0.74
+        let topColY = bot + 520 * s
+        h.text("SCORING", x: colL, y: topColY, size: 18 * s, style: .mono, align: .center, color: yellow, tracking: 2 * s)
+        let table: [(EnemyKind, String, String)] = [
+            (.skitter, "GUARD", "50 / 100"),
+            (.raptor, "DRONE", "80 / 160"),
+            (.splitter, "SPLITTER", "100 / 200"),
+            (.carrier, "QUEEN", "150 / 400")
+        ]
+        for (i, row) in table.enumerated() {
+            let y = topColY - 40 * s - Float(i) * 40 * s
+            let (name, _, _) = spriteName(row.0, health: 2, animFrame: 0)
+            h.sprite(name, x: colL - 108 * s, y: y + 6 * s, w: 34 * s, h: 26 * s)
+            h.text(row.1, x: colL - 66 * s, y: y, size: 15 * s, style: .mono, align: .left, color: cyan)
+            h.text(row.2, x: colL + 124 * s, y: y, size: 15 * s, style: .mono, align: .right, color: color(0.95, 0.97, 1))
+        }
+
+        if Int(time / 8) % 2 == 1 {
+            h.text("ZALAGAN HEROES", x: colR, y: topColY, size: 18 * s, style: .mono, align: .center, color: yellow, tracking: 2 * s)
+            for (i, e) in scores.entries.prefix(6).enumerated() {
+                let y = topColY - 36 * s - Float(i) * 26 * s
+                let c = (lastPlacedRank == i) ? yellow : cyan
+                h.text("\(i + 1). \(e.initials)", x: colR - 105 * s, y: y, size: 15 * s, style: .mono, color: c)
+                h.text("\(e.score)", x: colR + 105 * s, y: y, size: 15 * s, style: .mono, align: .right, color: yellow)
+            }
+        } else {
+            drawControls(into: &h, x: colR, y: topColY, s: s * 0.92)
+        }
+
+        // Crisp BBC menu items cleanly below columns
+        menuRects = []
+        let items = titleItems()
+        let menuTop = bot + 275 * s
+        for (i, item) in items.enumerated() {
+            let y = menuTop - Float(i) * 42 * s
+            let sel = i == menuIndex
+            let tw = h.textWidth(item, size: 22 * s, style: .mono, tracking: 2 * s)
+            menuRects.append(CGRect(x: CGFloat(cx - tw / 2 - 30 * s), y: CGFloat(y - 10 * s),
+                                    width: CGFloat(tw + 60 * s), height: CGFloat(36 * s)))
+            if sel {
+                let c = Int(time * 6) % 2 == 0 ? cyan : yellow
+                h.text(">", x: cx - tw / 2 - 22 * s, y: y, size: 22 * s, style: .mono, align: .center, color: c)
+            }
+            h.text(item, x: cx, y: y, size: 22 * s, style: .mono, align: .center,
+                   color: sel ? yellow : color(0.85, 0.9, 1), tracking: 2 * s)
+        }
+
+        h.text("M mute   G display   F full screen   Esc pause", x: cx, y: bot + 16 * s, size: 14 * s, style: .mono,
+               align: .center, color: cyan, tracking: 1 * s)
+        h.text("\(bbcInputCode())1", x: right - 36 * s, y: bot + 14 * s, size: 18 * s, style: .mono, align: .right, color: magenta)
     }
 
     private func drawBanner(_ bn: Banner, into h: inout SpriteBatch, W: Float, H: Float, s: Float) {
@@ -556,7 +866,7 @@ final class GameScene {
     // MARK: Menus
 
     private func drawMenuPanel(title: String, items: [String], into h: inout SpriteBatch, W: Float, H: Float) {
-        let s = max(0.65, min(1.6, H / 900))
+        let s = max(0.55, min(1.6, H / effectiveViewWorldHeight))
         h.rect(x: 0, y: 0, w: W, h: H, color: RGBA(0, 0, 0, 0.55))
         h.glowText(title, x: W / 2, y: H * 0.62, size: 56 * s, style: .display, color: color(0.85, 0.9, 1), glowStrength: 0.5,
                    tracking: 10 * s)
@@ -583,46 +893,53 @@ final class GameScene {
     }
 
     private func drawTitle(into h: inout SpriteBatch, W: Float, H: Float) {
-        let s = max(0.65, min(1.6, H / 900))
         let a = arenaRect
-        let logoW = min(W * 0.62, 880 * s), logoH = logoW * 260 / 1200
-        let ly = H * 0.86
-        h.sprite("dot", x: W / 2, y: ly, w: logoW * 1.4, h: logoH * 1.6, color: glow(color(0.6, 0.3, 1), 0.2))
-        h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
+        let left = Float(a.minX), bot = Float(a.minY), aw = Float(a.width)
+        let cx = Float(a.midX), s = aw / bbcArenaWidth
+        let logoW = min(aw * 0.56, 560 * s), logoH = logoW * 260 / 1200
+        let ly = bot + 720 * s
+        h.sprite("dot", x: cx, y: ly, w: logoW * 1.4, h: logoH * 1.6, color: glow(color(0.6, 0.3, 1), 0.2))
+        h.sprite("logo", x: cx, y: ly, w: logoW, h: logoH)
 
-        drawMenuItems(titleItems(), into: &h, W: W, topY: H * 0.33, s: s)
+        drawMenuItems(titleItems(), into: &h, W: W, topY: bot + 265 * s, s: s * 0.92)
 
-        // Side panels: points table on the left, controls / scores on the right
-        let leftX = Float(a.minX) / 2, rightX = (Float(a.maxX) + W) / 2
-        h.text("SCORING", x: leftX, y: H * 0.66, size: 17 * s, style: .display, align: .center, color: color(1, 0.8, 0.35), tracking: 4 * s)
-        h.text("FORMATION  /  DIVING", x: leftX, y: H * 0.66 - 24 * s, size: 12 * s, style: .body, align: .center,
+        // Two balanced 4:3 columns below the showcase row: Scoring left, Top Scores / Controls right
+        let colL = left + aw * 0.26, colR = left + aw * 0.74
+        let topColY = bot + 520 * s
+        h.text("SCORING", x: colL, y: topColY, size: 17 * s, style: .display, align: .center, color: color(1, 0.8, 0.35),
+               tracking: 4 * s)
+        h.text("FORMATION  /  DIVING", x: colL, y: topColY - 22 * s, size: 11 * s, style: .body, align: .center,
                color: color(0.6, 0.66, 0.8), tracking: 1.5 * s)
-        let table: [(EnemyKind, String)] = [(.skitter, "50 / 100"), (.raptor, "80 / 160"), (.splitter, "100 / 200"), (.carrier, "150 / 400")]
+        let table: [(EnemyKind, String, String)] = [
+            (.skitter, "GUARD", "50 / 100"),
+            (.raptor, "DRONE", "80 / 160"),
+            (.splitter, "SPLITTER", "100 / 200"),
+            (.carrier, "QUEEN", "150 / 400")
+        ]
         for (i, row) in table.enumerated() {
-            let y = H * 0.66 - 70 * s - Float(i) * 54 * s
-            let (name, glowName, size) = spriteName(row.0, health: 2)
-            h.sprite(name, x: leftX - 70 * s, y: y + 6 * s, w: size * 1.1 * s, h: size * 1.1 * s)
-            h.sprite(glowName, x: leftX - 70 * s, y: y + 6 * s, w: size * 1.1 * s, h: size * 1.1 * s, color: glow(tint(row.0), 1.4))
-            h.text(row.1, x: leftX + 30 * s, y: y, size: 17 * s, style: .mono, align: .center, color: color(0.9, 0.93, 1))
+            let y = topColY - 62 * s - Float(i) * 44 * s
+            let (name, wSize, hSize) = spriteName(row.0, health: 2)
+            h.sprite("dot", x: colL - 108 * s, y: y + 6 * s, w: wSize * 0.9 * s, h: hSize * 0.9 * s, color: glow(tint(row.0), 0.16))
+            h.sprite(name, x: colL - 108 * s, y: y + 6 * s, w: wSize * 0.68 * s, h: hSize * 0.68 * s)
+            h.text(row.1, x: colL - 66 * s, y: y, size: 14 * s, style: .body, align: .left, color: color(0.7, 0.85, 1))
+            h.text(row.2, x: colL + 126 * s, y: y, size: 15 * s, style: .mono, align: .right, color: color(0.92, 0.95, 1))
         }
-        h.text("Carriers take two hits and may drop salvage:", x: leftX, y: H * 0.66 - 300 * s, size: 12 * s, style: .body,
-               align: .center, color: color(0.7, 0.75, 0.88))
-        h.text("T  twin cannons      S  deflector shield", x: leftX, y: H * 0.66 - 320 * s, size: 12 * s, style: .body,
-               align: .center, color: color(0.7, 0.75, 0.88))
+        h.text("Queens drop salvage (T twin / S shield) & fire tractor beams", x: colL, y: topColY - 226 * s, size: 11 * s, style: .body,
+               align: .center, color: color(0.65, 0.72, 0.86))
 
         if Int(time / 8) % 2 == 1 {
-            h.text("TOP SCORES", x: rightX, y: H * 0.66, size: 17 * s, style: .display, align: .center, color: color(1, 0.8, 0.35),
+            h.text("TOP SCORES", x: colR, y: topColY, size: 17 * s, style: .display, align: .center, color: color(1, 0.8, 0.35),
                    tracking: 4 * s)
-            for (i, e) in scores.entries.prefix(8).enumerated() {
-                let y = H * 0.66 - 34 * s - Float(i) * 26 * s
+            for (i, e) in scores.entries.prefix(6).enumerated() {
+                let y = topColY - 34 * s - Float(i) * 26 * s
                 let c = (lastPlacedRank == i) ? color(1, 0.9, 0.4) : color(0.82, 0.86, 0.96)
-                h.text("\(i + 1). \(e.initials)", x: rightX - 100 * s, y: y, size: 16 * s, style: .mono, color: c)
-                h.text("\(e.score)", x: rightX + 100 * s, y: y, size: 16 * s, style: .mono, align: .right, color: c)
+                h.text("\(i + 1). \(e.initials)", x: colR - 100 * s, y: y, size: 16 * s, style: .mono, color: c)
+                h.text("\(e.score)", x: colR + 100 * s, y: y, size: 16 * s, style: .mono, align: .right, color: c)
             }
         } else {
-            drawControls(into: &h, x: rightX, y: H * 0.66, s: s)
+            drawControls(into: &h, x: colR, y: topColY, s: s * 0.94)
         }
-        h.text("M mute   G display   F full screen   Esc pause", x: W / 2, y: 22 * s, size: 13 * s, style: .body,
+        h.text("M mute   G display   F full screen   Esc pause", x: cx, y: bot + 16 * s, size: 13 * s, style: .body,
                align: .center, color: color(0.5, 0.52, 0.64), tracking: 1 * s)
     }
 
@@ -645,7 +962,7 @@ final class GameScene {
     }
 
     private func drawInitials(into h: inout SpriteBatch, W: Float, H: Float) {
-        let s = max(0.65, min(1.6, H / 900))
+        let s = max(0.55, min(1.6, H / effectiveViewWorldHeight))
         h.rect(x: 0, y: 0, w: W, h: H, color: RGBA(0, 0, 0, 0.5))
         h.glowText("NEW HIGH SCORE", x: W / 2, y: H * 0.68, size: 50 * s, style: .display, color: color(1, 0.85, 0.35),
                    glowStrength: 0.6, tracking: 8 * s)
@@ -673,9 +990,11 @@ final class GameScene {
             g.step(state, dt: fixedStep)
             handle(g.drainEvents())
             effects.update(dt: Float(fixedStep))
-            if g.cannon.alive {
+            if displayMode == .modern && g.cannon.alive {
                 effects.exhaust(at: v2(g.cannon.position) - SIMD2(0, 18), dir: SIMD2(0, -1), shipVel: .zero, amount: 0.35, dt: Float(fixedStep))
             }
+            let scrollSpd: Double = displayMode == .modern ? (40 + 900 * Double(warp)) : (40 + 100 * Double(warp))
+            starScroll += fixedStep * scrollSpd
             time += fixedStep
             t += fixedStep
         }

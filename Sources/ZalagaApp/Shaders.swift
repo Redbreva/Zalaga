@@ -55,7 +55,7 @@ float ridge(float2 p) {
 
 struct TerrainU {
     float4 cam;        // xy centre, zw view size in world units
-    float4 params;     // x time, y scroll speed, z world units per pixel, w seed
+    float4 params;     // x time, y scroll offset, z world units per pixel, w seed
     float4 level;      // xy arena size, z warp (0...1), w alert (0...1)
     float4 rockA;      // nebula colour 1
     float4 rockB;      // nebula colour 2
@@ -87,11 +87,61 @@ fragment float4 terrainFragment(FSOut in [[stage_in]],
                                 sampler s [[sampler(0)]]) {
     float2 w = float2(u.cam.x + (in.uv.x - 0.5) * u.cam.z, u.cam.y + (0.5 - in.uv.y) * u.cam.w);
     float t = u.params.x;
-    float scroll = t * u.params.y;
+    float scroll = u.params.y;
     float warp = u.level.z;
     float2 arena = u.level.xy;
 
     float sy = clamp(w.y / arena.y, 0.0, 1.0);
+    // 8-bit BBC Micro / Arcade CRT jet-black scrolling starfield & bordered arena
+    if (u.planet.x > 0.5) {
+        bool bbcMode = u.planet.y > 0.5;
+        float outside = max(-w.x, w.x - arena.x);
+        if (bbcMode) {
+            if (outside > 0.0 || w.y < 34.0 || w.y > arena.y - 32.0) {
+                return float4(0.0, 0.0, 0.0, 1.0);
+            }
+        } else {
+            if (outside > 3.0) {
+                return float4(0.0, 0.0, 0.0, 1.0);
+            }
+            if (outside >= 0.0) {
+                float3 railCol = u.level.w > 0.05 && (int(floor(t * 10.0)) % 2 == 0)
+                    ? float3(1.0, 0.35, 0.35)
+                    : clamp(u.edge.rgb * 1.3, 0.0, 1.0);
+                return float4(railCol, 1.0);
+            }
+        }
+        float3 col = float3(0.0);
+        // Two discrete scrolling 8-bit star layers (white, cyan, yellow, red, blue, magenta dots)
+        for (int layer = 0; layer < 2; layer++) {
+            float scale = bbcMode ? (layer == 0 ? 11.0 : 16.0) : (layer == 0 ? 10.0 : 14.0);
+            float spd = layer == 0 ? 0.55 : 1.05;
+            float2 sp = float2(w.x + float(layer) * 23.0, w.y + scroll * spd) / scale;
+            float2 cell = floor(sp);
+            float2 f = fract(sp);
+            float h = hash21(cell + float(layer) * 41.0);
+            float thresh = bbcMode ? (layer == 0 ? 0.9935 : 0.9955) : (layer == 0 ? 0.989 : 0.992);
+            if (h > thresh) {
+                float blink = sin(t * (2.5 + h * 6.0) + h * 50.0) > -0.3 ? 1.0 : 0.25;
+                float2 off = abs(f - float2(0.5, 0.5));
+                float dotHalf = bbcMode ? 0.14 : 0.22;
+                if (off.x < dotHalf && off.y < dotHalf) {
+                    float hue = hash21(cell + 17.0);
+                    float3 sc = bbcMode
+                        ? (hue < 0.18 ? float3(1.0, 0.18, 0.16)
+                           : (hue < 0.36 ? float3(1.0, 0.94, 0.18)
+                           : (hue < 0.54 ? float3(0.15, 0.96, 1.0)
+                           : (hue < 0.72 ? float3(0.22, 0.48, 1.0)
+                           : (hue < 0.86 ? float3(1.0, 0.24, 0.94) : float3(1.0, 1.0, 1.0))))))
+                        : (hue < 0.25 ? float3(1.0, 0.3, 0.3)
+                           : (hue < 0.5 ? float3(0.3, 0.95, 1.0)
+                           : (hue < 0.75 ? float3(1.0, 0.9, 0.3) : float3(1.0, 1.0, 1.0))));
+                    col = max(col, sc * blink);
+                }
+            }
+        }
+        return float4(col, 1.0);
+    }
     float3 col = mix(u.skyBottom.rgb, u.skyTop.rgb, sy);
 
     // Nebula clouds drifting slowly downward
@@ -109,9 +159,9 @@ fragment float4 terrainFragment(FSOut in [[stage_in]],
     col += float3(1.0, 0.95, 0.9) * starLayer(float2(w.x + 13.0, w.y + scroll * 0.6) / 18.0, 0.06, t, streak * 0.6) * 1.1;
     col += float3(0.9, 0.95, 1.0) * starLayer(float2(w.x + 7.0, w.y + scroll * 1.2) / 12.0, 0.035, t, streak) * 1.8;
 
-    // A gas giant's limb rising at the bottom of the arena
-    float2 pc = float2(arena.x * 0.78, -985.0 + 15.0 * sin(t * 0.05));
-    float pr = 1020.0;
+    // A gas giant's limb rising at the bottom of the 4:3 arena
+    float2 pc = float2(arena.x * 0.72, -1380.0 + 15.0 * sin(t * 0.05));
+    float pr = 1520.0;
     float pd = length(w - pc);
     if (pd < pr + 140.0) {
         float2 q = (w - pc) / pr;
@@ -258,12 +308,6 @@ fragment float4 compositeFragment(FSOut in [[stage_in]],
     }
 
     float2 suv = uv;
-    if (mode == 2) {
-        // Micro mode: chunky wide pixels like an 8-colour home computer screen.
-        float2 grid = float2(320.0, 256.0);
-        suv = (floor(uv * grid) + 0.5) / grid;
-    }
-
     float3 col;
     if (mode == 0) {
         float2 dir = (uv - 0.5);
@@ -279,14 +323,7 @@ fragment float4 compositeFragment(FSOut in [[stage_in]],
     col += u.flash.rgb;
 
     if (mode == 2) {
-        col = aces(col * 1.2);
-        // Ordered dither down to the eight primary colours.
-        int2 pp = int2(floor(uv * float2(320.0, 256.0)));
-        const float bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-        float th = (bayer[(pp.y & 3) * 4 + (pp.x & 3)] + 0.5) / 16.0;
-        float3 sat = clamp(col + (col - dot(col, float3(0.333))) * 0.6, 0.0, 1.0);
-        col = step(float3(0.5 + (th - 0.5) * 0.45), pow(sat, float3(0.8)));
-        col *= u.a.w;
+        col = clamp(col, 0.0, 1.0) * u.a.w;
         return float4(col, 1.0);
     }
 
