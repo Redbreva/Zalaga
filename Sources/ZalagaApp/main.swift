@@ -5,16 +5,17 @@ import ZalagaCore
 /// The Metal view: forwards keyboard, mouse and trackpad events to the input manager.
 final class GameView: MTKView {
     weak var inputManager: InputManager?
-    private let blankCursor: NSCursor = {
-        let img = NSImage(size: NSSize(width: 1, height: 1))
-        return NSCursor(image: img, hotSpot: .zero)
-    }()
+    /// The scene, for the function-key strip under the picture.
+    weak var scene: GameScene?
+    /// Where the picture and the strip are in the view (set each frame).
+    var layout = FrameLayout.fit(CGSize(width: 1024, height: 832))
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: blankCursor)
+        // The pointer stays the ordinary arrow everywhere; the mouse only plays when chosen with F8.
+        addCursorRect(bounds, cursor: .arrow)
     }
 
     override func updateTrackingAreas() {
@@ -25,7 +26,9 @@ final class GameView: MTKView {
                                        owner: self, userInfo: nil))
     }
 
-    override func cursorUpdate(with event: NSEvent) { blankCursor.set() }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
+
+    override func mouseExited(with event: NSEvent) { scene?.stripHover = nil }
 
     override func keyDown(with event: NSEvent) {
         if event.modifierFlags.contains(.command) { super.keyDown(with: event); return }
@@ -35,9 +38,17 @@ final class GameView: MTKView {
     override func keyUp(with event: NSEvent) { inputManager?.keyUp(event.keyCode) }
     override func flagsChanged(with event: NSEvent) { inputManager?.flagsChanged(event.modifierFlags) }
 
-    private func point(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+    private func viewPoint(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
+    /// A point in the game picture's own points (the scene works in the picture, not the window).
+    private func point(_ e: NSEvent) -> CGPoint {
+        let p = viewPoint(e)
+        return CGPoint(x: p.x - layout.picture.minX, y: p.y - layout.picture.minY)
+    }
 
     override func mouseMoved(with event: NSEvent) {
+        let p = viewPoint(event)
+        scene?.stripHover = KeyStrip.hit(layout.strip, p)
+        if layout.strip.contains(p) { return }
         inputManager?.mouseMoved(to: point(event), delta: hypot(event.deltaX, event.deltaY))
     }
     override func mouseDragged(with event: NSEvent) { mouseMoved(with: event) }
@@ -45,6 +56,10 @@ final class GameView: MTKView {
     override func otherMouseDragged(with event: NSEvent) { mouseMoved(with: event) }
 
     override func mouseDown(with event: NSEvent) {
+        if layout.strip.contains(viewPoint(event)) {
+            if let i = KeyStrip.hit(layout.strip, viewPoint(event)) { scene?.pressKey(i + 1) }
+            return
+        }
         // Ctrl-click acts as a right click, as elsewhere on the Mac.
         let which = event.modifierFlags.contains(.control) ? 1 : 0
         inputManager?.mouseMoved(to: point(event), delta: 10)
@@ -86,13 +101,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         buildMenu()
 
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let w = min(1440, screen.width * 0.9), h = min(900, screen.height * 0.9)
+        // The BBC frame: a 4:3 picture over the function-key strip (1024 x 832), as large as fits.
+        let k = min(1.4, min(screen.width * 0.9 / FrameLayout.logical.width, screen.height * 0.9 / FrameLayout.logical.height))
+        let w = FrameLayout.logical.width * k, h = FrameLayout.logical.height * k
         let rect = NSRect(x: screen.midX - w / 2, y: screen.midY - h / 2, width: w, height: h)
         window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
                           defer: false)
         window.title = "ZALAGA"
         window.collectionBehavior = [.fullScreenPrimary]
-        window.contentMinSize = NSSize(width: 960, height: 640)
+        window.contentMinSize = NSSize(width: 640, height: 520)
+        window.contentAspectRatio = FrameLayout.logical
         window.backgroundColor = .black
         window.delegate = self
         window.acceptsMouseMovedEvents = true
@@ -110,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
 
         scene = GameScene(renderer: r, audio: audio, input: input)
         scene.host = self
+        view.scene = scene
         audio.start()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -136,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         let viewItem = NSMenuItem()
         main.addItem(viewItem)
         let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Next Display Mode", action: #selector(nextDisplayMode), keyEquivalent: "g")
+        viewMenu.addItem(withTitle: "Hi-Res / BBC Micro Picture", action: #selector(nextDisplayMode), keyEquivalent: "g")
         let fs = viewMenu.addItem(withTitle: "Toggle Full Screen", action: #selector(toggleFullScreenMenu), keyEquivalent: "f")
         fs.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(withTitle: "Mute Sound", action: #selector(toggleMuteMenu), keyEquivalent: "m")
@@ -159,8 +178,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         let now = CACurrentMediaTime()
         let dt = now - lastTime
         lastTime = now
-        scene.update(dt: dt, viewPoints: view.bounds.size, pixelHeight: view.drawableSize.height)
+        let size = view.bounds.size
+        let layout = FrameLayout.fit(size)
+        if layout.picture != self.view.layout.picture {
+            self.view.layout = layout
+            window.invalidateCursorRects(for: self.view)
+        }
+        let pxPerPoint = view.drawableSize.height / max(1, size.height)
+        scene.stripRect = layout.strip
+        scene.hostViewSize = size
+        scene.update(dt: dt, viewPoints: layout.picture.size, pixelHeight: layout.picture.height * pxPerPoint)
         scene.buildFrame(frame)
+        frame.picturePx = layout.picturePixels(viewSize: size, targetWidth: Int(view.drawableSize.width),
+                                               targetHeight: Int(view.drawableSize.height))
         guard let drawable = view.currentDrawable, let cb = renderer.queue.makeCommandBuffer() else { return }
         renderer.render(frame, to: drawable.texture, commandBuffer: cb)
         cb.present(drawable)

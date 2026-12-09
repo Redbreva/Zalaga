@@ -1,4 +1,4 @@
-# Zalaga — v1.2
+# Zalaga — v1.3
 
 An original fixed-screen formation shooter for macOS, in the spirit of the 8-bit home-micro shooters of the
 early 1980s but built to current standards: Retina Metal rendering with HDR bloom, a parallax space backdrop,
@@ -7,28 +7,54 @@ particle effects, haptics and full controller support.
 Alien squadrons sweep in along curving flight paths and lock into a breathing formation, then peel off in
 diving attack runs. Hold the bottom of the screen with your Lancer cannon ship.
 
+The game is played in a fixed 4:3 picture over a strip of twelve red BBC Micro function keys, in sharp
+**Hi-Res** or as a **BBC Micro** MODE 2 picture.
+
 ## Gallery
 
-| Title screen | Combat (Modern HD) |
+| Title page | Combat (Hi-Res) |
 |---|---|
-| ![Title screen](docs/00_title.png) | ![Combat (Modern HD)](docs/04_combat.png) |
-| **Arcade CRT** | **BBC Micro (MODE 2)** |
-| ![Arcade CRT](docs/10_crt.png) | ![BBC Micro](docs/11_micro.png) |
+| ![Title page](docs/00_title.png) | ![Combat (Hi-Res)](docs/04_combat.png) |
+| **Squadrons arriving** | **Dive attack** |
+| ![Squadrons arriving](docs/02_entry.png) | ![Dive attack](docs/03_dive_attack.png) |
+| **BBC Micro (MODE 2) title page** | **BBC Micro (MODE 2)** |
+| ![BBC Micro title page](docs/07_micro_title.png) | ![BBC Micro](docs/11_micro.png) |
+| **High scores (F5)** | **Controls (F6)** |
+| ![High scores](docs/01_high_scores.png) | ![Controls](docs/05_controls.png) |
 
 ## Downloads
 
 | Release | What | Files |
 |---|---|---|
-| **v1.2** | Current version (this code) | `Zalaga-v1.2-macOS-arm64.dmg`, `Zalaga-v1.2-macOS-arm64.zip` |
+| **v1.3** | Current version (this code): the BBC frame and function-key strip | `Zalaga-v1.3-macOS-arm64.dmg`, `Zalaga-v1.3-macOS-arm64.zip` |
+| **v1.2** | BBC Micro and Arcade CRT modes, tractor beam and Dual Ship | `Zalaga-v1.2-macOS-arm64.dmg`, `Zalaga-v1.2-macOS-arm64.zip` |
 | **v1.1** | Previous release | `Zalaga-v1.1-macOS-arm64.dmg`, `Zalaga-v1.1-macOS-arm64.zip` |
 | **v1.0** | First release, as Swarmfall | `Swarmfall-v1.0-macOS-arm64.dmg`, `Swarmfall-v1.0-macOS-arm64.zip` |
 
-1. Download `Zalaga-v1.2-macOS-arm64.dmg` (or the `.zip`) from the
+1. Download `Zalaga-v1.3-macOS-arm64.dmg` (or the `.zip`) from the
    [Releases](https://github.com/Redbreva/Zalaga/releases) page. It needs a Mac with Apple silicon and macOS 14 or later.
 2. Open the disk image and drag **Zalaga** into **Applications**.
 3. The app is ad-hoc signed, not notarised, so macOS blocks it the first time. Try to open it once, then go to
    **System Settings → Privacy & Security** and click **Open Anyway**. Or run
    `xattr -dr com.apple.quarantine /Applications/Zalaga.app` in Terminal.
+
+## What's New in v1.3
+
+- **The BBC frame**: a fixed 4:3 picture (1024 × 768) over a strip of twelve red BBC function keys. The window is
+  1024 × 832 and keeps its shape when resized, with black bars round it. The side panels, the grid and the in-game
+  menus have gone.
+- **Score line and lives**: SCORE, HIGH and STAGE along the top of the picture, spare ships along the bottom left.
+- **Function keys**: **F1** Play / Resume, **F2** Pause, **F3** Sound, **F4** Music, **F5** High scores, **F6** Controls,
+  **F7** Scoring, **F8** Control, **F10** Full screen, **F11** Title, **F12** Hi-Res on/off. Keys that can't be used are
+  dimmed; a key that is on is blue. Click them on the strip or press them on the keyboard.
+- **F8 chooses the control: KEYS, MOUSE or JOYSTICK**. Keyboard only to start with; the choice is remembered. Change it on
+  the title page or when paused. The mouse and a controller only play when chosen.
+- **The pointer always stays visible**, and a click never starts a game: Space, Return or F1 do.
+- **A new title page** (logo, PRESS SPACE OR F1 TO PLAY, the top three scores), **High scores**, **Controls** and **Scoring**
+  pages on F5, F6 and F7, and a plain **PAUSED** screen.
+- **Two pictures, not three**: the Arcade CRT mode has gone; F12 switches between Hi-Res and the BBC Micro MODE 2 picture.
+- **Fixed**: page backgrounds are solid (rectangles no longer fade at their edges), and the streaks behind the title logo
+  have gone.
 
 ## Key Features
 
@@ -47,24 +73,40 @@ diving attack runs. Hold the bottom of the screen with your Lancer cannon ship.
 - **Challenge stages**: every fourth stage (3, 7, 11 …) the squadrons fly display routes without firing.
   Score 100 a hit, or 10,000 for a perfect 40.
 - **Stage flow**: five squadrons enter per stage, the formation sways then breathes, and dives speed up and
-  fire more as the stages climb. Stage badges and a hit ratio show on the side panels.
-- **Renderer** (Metal, unified **4:3 arcade playfield** across every mode):
+  fire more as the stages climb. The stage shows on the score line, and the hit ratio along the bottom.
+- **Renderer** (Metal, a fixed **4:3 picture** over the function-key strip):
   - Procedural space backdrop with nebulae and three parallax star layers that accelerate cleanly between stages.
   - HDR bloom with ACES tone mapping.
-  - Three display modes (`G`): **Modern HD**, **Arcade CRT** (authentic 4:3 BBC Model B MODE 2 pixel art with CRT scanlines, subtle curvature, and phosphor bloom), and **BBC Micro** (crisp Aardvark BBC Model B MODE 2 8-colour sprites with 2-frame wing animation, crisp pixel starbursts, and authentic retro HUD).
-- **Art**: high-resolution PS5-ready 3D CG character sprites (`SpriteBankData.swift` & `Art.swift`) for Modern HD, paired with authentic BBC Model B MODE 2 pixel art (`RetroArt.swift`) for Retro/CRT modes and a matching hi-res macOS app icon (`IconRenderer.swift`).
+  - Two pictures (`F12`): **Hi-Res**, and **BBC Micro** (crisp Aardvark BBC Model B MODE 2 8-colour sprites with 2-frame wing animation, crisp pixel starbursts, and authentic retro score line).
+- **Art**: high-resolution PS5-ready 3D CG character sprites (`SpriteBankData.swift` & `Art.swift`) for Hi-Res, paired with authentic BBC Model B MODE 2 pixel art (`RetroArt.swift`) for the BBC Micro picture and a matching hi-res macOS app icon (`IconRenderer.swift`).
 - **Sound & Haptics**: a real-time warm chip synthesiser (square waves and LFSR noise) with filtering, BBC Micro chiptune cues, and reverb, plus controller haptics and DualSense R2 adaptive trigger feedback.
-- **High scores**: top 8 with initials, saved to `~/Library/Application Support/Zalaga/highscores.json`.
+- **High scores**: top 8 with initials, on the title page (top three) and the F5 page, saved to `~/Library/Application Support/Zalaga/highscores.json`.
 
 ## Controls
 
-| Action | Keyboard | Mouse / trackpad | DualSense | Xbox |
+The game starts with the keyboard only. **F8** (on the title page or when paused) chooses **KEYS**, **MOUSE** or
+**JOYSTICK**; the choice is remembered between runs, and the mouse and the controller only play when chosen.
+
+| Action | Keyboard | Mouse / trackpad (F8 MOUSE) | DualSense (F8 JOYSTICK) | Xbox (F8 JOYSTICK) |
 |---|---|---|---|---|
 | Move | `←` / `→` or `A` / `D` | The cannon follows the pointer | Left stick or D-pad | Left stick or D-pad |
 | Fire | `Space`, `Z`, `Return`, `J` or `↑` | Click (or Force Click) | `✕`, `□`, `R2` or `R1` | `A`, `X`, `RT` or `RB` |
-| Pause | `Esc` or `P` | | Options | Menu |
+| Pause | `F2`, `Esc` or `P` | | Options | Menu |
 
-Holding fire repeats; tapping fires instantly. Also: `M` mute, `G` display mode, `F` (or `⌃⌘F`) full screen.
+Holding fire repeats; tapping fires instantly. Space, Return or F1 start a game; a click never does.
+
+The function keys (press them, or click them on the strip):
+
+| Key | What | Key | What |
+|---|---|---|---|
+| `F1` | Play (Resume when paused) | `F7` | Scoring page (title page) |
+| `F2` | Pause | `F8` | Control: KEYS / MOUSE / JOYSTICK (title page or paused) |
+| `F3` | Sound on/off | `F9` | Not used |
+| `F4` | Music on/off | `F10` | Full screen (also `⌃⌘F`) |
+| `F5` | High scores page (title page) | `F11` | Back to the title page |
+| `F6` | Controls page (title page) | `F12` | Hi-Res on/off (off is the BBC Micro picture) |
+
+Keys that can't be used are dimmed; a key that is on is blue.
 
 ## User Guide
 
@@ -98,7 +140,7 @@ Render the screenshot set without opening a window:
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`):
 
 ```zsh
-./package_release.sh 1.2
+./package_release.sh 1.3
 ```
 
 ## Project Structure
@@ -106,8 +148,9 @@ Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`)
 | Path | What |
 |---|---|
 | `Sources/ZalagaCore/Game.swift` | Bezier flight paths, formation, dives, tractor beam & Dual Ship, salvage, challenge stages, scoring |
-| `Sources/ZalagaApp/Renderer.swift`, `Shaders.swift` | Metal pipeline, CRT post-process, and the space backdrop shader |
+| `Sources/ZalagaApp/Renderer.swift`, `Shaders.swift` | Metal pipeline, the picture and strip compositing, and the space backdrop shader |
 | `Sources/ZalagaApp/Art.swift`, `SpriteBankData.swift`, `RetroArt.swift`, `Atlas.swift`, `IconRenderer.swift` | Hi-res 3D CG sprites, BBC Model B MODE 2 pixel art, glyphs, app icon |
-| `Sources/ZalagaApp/GameScene.swift`, `Effects.swift`, `Batch.swift` | Screens, 4:3 HUD panels, particles |
+| `Sources/ZalagaApp/GameScene.swift`, `Effects.swift`, `Batch.swift` | Title page, F5/F6/F7 pages, score line, particles |
+| `Sources/ZalagaApp/BBCFrame.swift` | The 4:3 picture and the function-key strip |
 | `Sources/ZalagaApp/Audio.swift` | Warm synth & BBC Micro chiptune audio |
 | `Sources/ZalagaApp/Input.swift`, `main.swift` | Keyboard, mouse, trackpad, controllers, haptics, window |

@@ -10,6 +10,20 @@ enum InputDevice {
     var isController: Bool { self == .playstation || self == .xbox || self == .gamepad }
 }
 
+/// How the player plays besides the keyboard, chosen with F8: keyboard only (the default), or the mouse or a
+/// joystick / game controller as well. The keyboard always works.
+enum ControlMode: String {
+    case keys, mouse, joystick
+
+    var title: String {
+        switch self {
+        case .keys: return "KEYS"
+        case .mouse: return "MOUSE"
+        case .joystick: return "JOYSTICK"
+        }
+    }
+}
+
 /// Edge-triggered menu commands.
 struct MenuInput {
     var up = false, down = false, left = false, right = false
@@ -33,6 +47,9 @@ final class InputManager {
     var mouseMiddle = false
     var forceClick = false
     private var mouseClicked = false
+    /// The mouse and the controller only count when the player has switched them on (F8).
+    private(set) var mouseEnabled = false
+    private(set) var controllerEnabled = false
     private var mouseAimActive = false
 
     // Controller
@@ -101,6 +118,7 @@ final class InputManager {
     }
 
     func mouseMoved(to p: CGPoint, delta: CGFloat) {
+        guard mouseEnabled else { return }
         mousePoint = p
         if delta > 2 {
             mouseAimActive = true
@@ -109,6 +127,7 @@ final class InputManager {
     }
 
     func mouseButton(_ which: Int, down: Bool) {
+        guard mouseEnabled || !down else { return }
         switch which {
         case 0: mouseLeft = down
         case 1: mouseRight = down
@@ -122,7 +141,17 @@ final class InputManager {
         if !down && which == 0 { forceClick = false }
     }
 
-    func pressure(stage: Int) { forceClick = stage >= 2 }
+    func pressure(stage: Int) { forceClick = mouseEnabled && stage >= 2 }
+
+    /// Switches the mouse and the controller on or off (F8); the keyboard always works.
+    func setDevices(mouse: Bool, controller enable: Bool) {
+        guard mouse != mouseEnabled || enable != controllerEnabled else { return }
+        mouseEnabled = mouse
+        controllerEnabled = enable
+        clearAll()
+        mousePoint = nil
+        lastDevice = enable ? (controller.map(Self.kind(of:)) ?? .gamepad) : (mouse ? .mouse : .keyboard)
+    }
 
     func clearAll() {
         keys.removeAll()
@@ -172,7 +201,7 @@ final class InputManager {
         if mouseLeft || mouseRight || forceClick { s.fire = true }
 
         // Controller
-        if let pad = controller?.extendedGamepad {
+        if controllerEnabled, let pad = controller?.extendedGamepad {
             var used = false
             var x = Double(pad.leftThumbstick.xAxis.value)
             if abs(x) < 0.15 { x = 0 } else { used = true }
@@ -199,11 +228,11 @@ final class InputManager {
         m.down = wasPressed(K.down) || wasPressed(K.s)
         m.left = wasPressed(K.left) || wasPressed(K.a)
         m.right = wasPressed(K.right) || wasPressed(K.d)
-        m.confirm = wasPressed(K.enter) || wasPressed(K.keypadEnter) || wasPressed(K.space) || mouseClicked
+        m.confirm = wasPressed(K.enter) || wasPressed(K.keypadEnter) || wasPressed(K.space)
         m.back = wasPressed(K.esc)
         m.pause = wasPressed(K.esc) || wasPressed(K.p)
 
-        if let pad = controller?.extendedGamepad {
+        if controllerEnabled, let pad = controller?.extendedGamepad {
             func edge(_ key: String, _ now: Bool) -> Bool {
                 let was = prevButtons[key] ?? false
                 prevButtons[key] = now
@@ -239,7 +268,7 @@ final class InputManager {
     }
 
     func rumble(intensity: Float, sharpness: Float, duration: Double = 0) {
-        guard let h = haptics else { return }
+        guard controllerEnabled, let h = haptics else { return }
         let type: CHHapticEvent.EventType = duration > 0 ? .hapticContinuous : .hapticTransient
         let e = CHHapticEvent(eventType: type, parameters: [
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),

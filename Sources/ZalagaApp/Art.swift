@@ -466,18 +466,6 @@ enum Art {
         let line = CTLineCreateWithAttributedString(attr)
         let w = CTLineGetTypographicBounds(line, nil, nil, nil)
         let origin = CGPoint(x: (1200 - CGFloat(w)) / 2 + 10, y: 64)
-        // Falling streaks behind the letters
-        let streakCount = 7
-        let span = max(CGFloat(w) - 50, 100)
-        for k in 0..<streakCount {
-            let x = origin.x + 25 + CGFloat(k) * (span / CGFloat(streakCount - 1))
-            let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                               colors: [rgb(1, 0.3, 0.6, 0), rgb(1, 0.4, 0.7, 0.5)] as CFArray, locations: nil)!
-            ctx.saveGState()
-            ctx.clip(to: CGRect(x: x, y: 20 + CGFloat(k % 3) * 20, width: 5, height: 220))
-            ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: 260), end: CGPoint(x: 0, y: 20), options: [])
-            ctx.restoreGState()
-        }
         ctx.saveGState()
         ctx.textMatrix = .identity
         ctx.setLineJoin(.round)

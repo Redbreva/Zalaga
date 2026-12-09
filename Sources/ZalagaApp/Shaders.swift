@@ -92,25 +92,13 @@ fragment float4 terrainFragment(FSOut in [[stage_in]],
     float2 arena = u.level.xy;
 
     float sy = clamp(w.y / arena.y, 0.0, 1.0);
-    // 8-bit BBC Micro / Arcade CRT jet-black scrolling starfield & bordered arena
+    // Outside the play field the BBC screen is plain black.
+    float outside = max(max(-w.x, w.x - arena.x), max(-w.y, w.y - arena.y));
+    if (outside > 0.0) { return float4(0.0, 0.0, 0.0, 1.0); }
+
+    // 8-bit BBC Micro jet-black scrolling starfield
     if (u.planet.x > 0.5) {
         bool bbcMode = u.planet.y > 0.5;
-        float outside = max(-w.x, w.x - arena.x);
-        if (bbcMode) {
-            if (outside > 0.0 || w.y < 34.0 || w.y > arena.y - 32.0) {
-                return float4(0.0, 0.0, 0.0, 1.0);
-            }
-        } else {
-            if (outside > 3.0) {
-                return float4(0.0, 0.0, 0.0, 1.0);
-            }
-            if (outside >= 0.0) {
-                float3 railCol = u.level.w > 0.05 && (int(floor(t * 10.0)) % 2 == 0)
-                    ? float3(1.0, 0.35, 0.35)
-                    : clamp(u.edge.rgb * 1.3, 0.0, 1.0);
-                return float4(railCol, 1.0);
-            }
-        }
         float3 col = float3(0.0);
         // Two discrete scrolling 8-bit star layers (white, cyan, yellow, red, blue, magenta dots)
         for (int layer = 0; layer < 2; layer++) {
@@ -184,16 +172,6 @@ fragment float4 terrainFragment(FSOut in [[stage_in]],
         col += u.lightCol[i].rgb * lp.w * att * att * 0.12;
     }
 
-    // Side panels outside the arena, framed with a glowing rail
-    float outside = max(-w.x, w.x - arena.x);
-    if (outside > 0.0) {
-        float3 panel = u.cave.rgb * (0.8 + 0.2 * fbm(w * 0.02));
-        float2 g = fract(w / 40.0);
-        panel += u.edge.rgb * 0.05 * (step(g.x, 0.03) + step(g.y, 0.03));
-        col = mix(col * 0.25, panel, smoothstep(0.0, 6.0, outside));
-    }
-    float rail = exp(-abs(outside) / 2.0) * 1.4 + exp(-abs(outside) / 14.0) * 0.25;
-    col += u.edge.rgb * rail * (1.0 + u.level.w * 2.0 * (0.5 + 0.5 * sin(t * 10.0)));
     return float4(col, 1.0);
 }
 

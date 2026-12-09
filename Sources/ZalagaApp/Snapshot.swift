@@ -17,13 +17,18 @@ enum Snapshot {
         audio.masterMuted = true
         let input = InputManager()
         let scene = GameScene(renderer: renderer, audio: audio, input: input)
-        let points = CGSize(width: 1440, height: 900)
-        let px = (w: 1920, h: 1200)
-        scene.debugSetView(points, pixelHeight: CGFloat(px.h))
+        // The BBC frame at 2x: a 2048 x 1536 picture over the 128-pixel strip.
+        let points = FrameLayout.logical
+        let px = (w: 2048, h: 1664)
+        let layout = FrameLayout.fit(points)
+        scene.debugSetView(layout.picture.size, pixelHeight: layout.picture.height * 2)
+        scene.stripRect = layout.strip
+        scene.hostViewSize = points
         let frame = FrameData()
 
         func shoot(_ name: String) {
             scene.buildFrame(frame)
+            frame.picturePx = layout.picturePixels(viewSize: points, targetWidth: px.w, targetHeight: px.h)
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: renderer.outputFormat, width: px.w, height: px.h, mipmapped: false)
             d.usage = [.renderTarget, .shaderRead]
             d.storageMode = .shared
@@ -47,8 +52,19 @@ enum Snapshot {
 
         scene.debugAdvanceTitle(2.5)
         shoot("00_title")
-        scene.debugAdvanceTitle(8)
-        shoot("01_title_scores")
+        scene.pressKey(5)
+        shoot("01_high_scores")
+        scene.pressKey(6)
+        shoot("05_controls")
+        scene.pressKey(7)
+        shoot("06_scoring")
+        scene.pressKey(7)
+        scene.displayMode = .micro
+        shoot("07_micro_title")
+        scene.pressKey(5)
+        shoot("08_micro_high_scores")
+        scene.pressKey(5)
+        scene.displayMode = .modern
 
         // Squadrons arriving
         scene.startGame()
@@ -70,9 +86,7 @@ enum Snapshot {
         _ = challenge
         scene.startGame()
         scene.debugPump(input: InputState(), seconds: 0.1)
-        scene.displayMode = .crt
         scene.debugPump(input: InputState(fire: true), seconds: 5)
-        shoot("10_crt")
         scene.displayMode = .micro
         shoot("11_micro")
         scene.displayMode = .modern
