@@ -90,10 +90,10 @@ Press **F2**, **Esc** or **P** (Options or Menu on a controller) to pause. The g
 
 | Invader | Formation / diving | Notes |
 |---|---|---|
-| **Skitters** | 50 / 100 |  |
-| **Raptors** | 80 / 160 |  |
+| **Guards** | 50 / 100 |  |
+| **Drones** | 80 / 160 |  |
 | **Splitters** | 100 / 200 | From stage 3; burst into three shards when shot mid-dive |
-| **Carriers** | 150 / 400 | Take two hits, dive with escorts, may drop salvage capsules |
+| **Queens** | 150 / 400 | Take two hits, dive with escorts, may drop salvage capsules |
 - **Queen tractor beam & Buddy Boxed Dual Ship**: Queens drop down with a multi-colour tractor beam; catching it buddy-boxes your starfighter into a twin-hulled **Dual Ship** with double firepower that absorbs one hit.
 - **Salvage capsules**: **T** gives twin cannons for 20 seconds; **S** gives a deflector shield that absorbs one hit.
 - **Challenge stages**: every fourth stage (3, 7, 11 …) the squadrons fly display routes without firing. Score 100 a hit, or 10,000 for a perfect 40.
@@ -120,7 +120,7 @@ Needs macOS 14 or later and Xcode (Swift 5.10+).
 open ~/Developer/Builds/Zalaga/Zalaga.app
 ```
 
-Run the tests (flight paths, entry and formation, dives, carriers, scoring, stage clears, challenge stages):
+Run the tests (flight paths, entry and formation, dives, queens, scoring, stage clears, challenge stages):
 
 ```
 ./run_tests.sh

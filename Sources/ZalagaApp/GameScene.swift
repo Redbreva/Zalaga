@@ -822,7 +822,12 @@ final class GameScene {
         let logoW = 560 * s, logoH = logoW * 260 / 1200
         let ly = H * 0.80
         if !isRetro { h.sprite("dot", x: W / 2, y: ly, w: logoW * 1.4, h: logoH * 1.6, color: glow(color(0.6, 0.3, 1), 0.2)) }
-        h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
+        if isRetro {
+            let w = BBCTitle.white, c = BBCTitle.cyan, m = BBCTitle.magenta
+            BBCTitle.draw("ZALAGA", into: &h, cx: W / 2, cy: ly, width: logoW, maxPixel: 13 * s, rows: [w, w, c, c, c, m, m, m])
+        } else {
+            h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
+        }
         let blink: Float = Int(time * 2) % 2 == 0 ? 1 : 0.55
         if isRetro {
             h.text("PRESS SPACE OR F1 TO PLAY", x: W / 2, y: H * 0.38, size: 24 * s, style: .mono, align: .center, color: st.gold * blink,

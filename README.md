@@ -62,10 +62,10 @@ The game is played in a fixed 4:3 picture over a strip of twelve red BBC Micro f
 
   | Invader | Formation / diving | Notes |
   |---|---|---|
-  | **Skitters** | 50 / 100 | |
-  | **Raptors** | 80 / 160 | |
+  | **Guards** | 50 / 100 | |
+  | **Drones** | 80 / 160 | |
   | **Splitters** | 100 / 200 | From stage 3; burst into three shards when shot mid-dive |
-  | **Carriers** | 150 / 400 | Take two hits, dive with escorts, may drop salvage capsules |
+  | **Queens** | 150 / 400 | Take two hits, dive with escorts, may drop salvage capsules |
 
 - **Queen tractor beam & Buddy Boxed Dual Ship**: Queens drop down with a multi-colour tractor beam; catching it buddy-boxes your starfighter into a twin-hulled **Dual Ship** with double firepower that absorbs one hit.
 - **Salvage capsules**: **T** gives twin cannons for 20 seconds; **S** gives a deflector shield that absorbs
@@ -125,7 +125,7 @@ Needs macOS 14 or later and Xcode (Swift 5.10+).
 open ~/Developer/Builds/Zalaga/Zalaga.app
 ```
 
-Run the tests (flight paths, entry and formation, dives, carriers, scoring, stage clears, challenge stages):
+Run the tests (flight paths, entry and formation, dives, queens, scoring, stage clears, challenge stages):
 
 ```zsh
 ./run_tests.sh
