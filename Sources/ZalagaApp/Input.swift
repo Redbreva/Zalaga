@@ -1,4 +1,5 @@
 import AppKit
+import BBCController
 import CoreHaptics
 import GameController
 import ZalagaCore
@@ -10,19 +11,7 @@ enum InputDevice {
     var isController: Bool { self == .playstation || self == .xbox || self == .gamepad }
 }
 
-/// How the player plays besides the keyboard, chosen with F8: keyboard only (the default), or the mouse or a
-/// joystick / game controller as well. The keyboard always works.
-enum ControlMode: String {
-    case keys, mouse, joystick
-
-    var title: String {
-        switch self {
-        case .keys: return "KEYS"
-        case .mouse: return "MOUSE"
-        case .joystick: return "JOYSTICK"
-        }
-    }
-}
+typealias ControlMode = BBCControlMode
 
 /// Edge-triggered menu commands.
 struct MenuInput {
@@ -53,7 +42,10 @@ final class InputManager {
     private var mouseAimActive = false
 
     // Controller
+    let controllerMonitor = BBCControllerMonitor()
     private weak var controller: GCController?
+    var hasController: Bool { controllerMonitor.hasController }
+    var controllerBattery: BBCControllerBattery? { controllerMonitor.battery }
     private var prevButtons: [String: Bool] = [:]
     private var haptics: CHHapticEngine?
     private var lastLight = SIMD3<Float>(-1, -1, -1)
@@ -72,8 +64,8 @@ final class InputManager {
     }
 
     private func pickController() {
-        let pads = GCController.controllers().filter { $0.extendedGamepad != nil }
-        let pick = GCController.current.flatMap { c in pads.contains(c) ? c : nil } ?? pads.first
+        controllerMonitor.refreshController()
+        let pick = controllerMonitor.controller
         if pick !== controller {
             controller = pick
             controllerName = pick?.vendorName
@@ -201,7 +193,7 @@ final class InputManager {
         if mouseLeft || mouseRight || forceClick { s.fire = true }
 
         // Controller
-        if controllerEnabled, let pad = controller?.extendedGamepad {
+        if controllerEnabled, let pad = controllerMonitor.extendedGamepad {
             var used = false
             var x = Double(pad.leftThumbstick.xAxis.value)
             if abs(x) < 0.15 { x = 0 } else { used = true }
@@ -232,7 +224,7 @@ final class InputManager {
         m.back = wasPressed(K.esc)
         m.pause = wasPressed(K.esc) || wasPressed(K.p)
 
-        if controllerEnabled, let pad = controller?.extendedGamepad {
+        if controllerEnabled, let pad = controllerMonitor.extendedGamepad {
             func edge(_ key: String, _ now: Bool) -> Bool {
                 let was = prevButtons[key] ?? false
                 prevButtons[key] = now

@@ -10,6 +10,9 @@ let package = Package(
         .library(name: "ZalagaCore", targets: ["ZalagaCore"]),
         .executable(name: "ZalagaApp", targets: ["ZalagaApp"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.0.1")
+    ],
     targets: [
         .target(
             name: "ZalagaCore",
@@ -17,7 +20,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "ZalagaApp",
-            dependencies: ["ZalagaCore"],
+            dependencies: [
+                "ZalagaCore",
+                .product(name: "BBCController", package: "BBCGameKit"),
+                .product(name: "BBCFrame", package: "BBCGameKit")
+            ],
             path: "Sources/ZalagaApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),
