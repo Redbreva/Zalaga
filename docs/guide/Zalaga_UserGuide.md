@@ -1,6 +1,6 @@
 ---
 title: Zalaga
-subtitle: macOS Native Edition — Version 1.4
+subtitle: macOS Native Edition — Version 1.5
 cover: ../04_combat.png
 cover_alt: Zalaga combat in Hi-Res
 palette: 1A237E 3F51B5 E8EAF6
@@ -82,7 +82,7 @@ The keyboard always works. On the title screen or while paused, press **F8** to 
 
 # Display, Audio & Saves
 
-- **Display Modes:** Press **F12** (or **⌘G**) at any time to switch between **Hi-Res** (3D CG sprites, procedural nebula backdrop, three parallax star layers, HDR bloom, ACES tone mapping) and **BBC Micro** (authentic Model B MODE 2 8-colour sprites, 2-frame wing animation, pixel starbursts).
+- **Display Modes:** Press **F12** (or **⌘G**) at any time to switch between **Hi-Res** (3D CG sprites, procedural nebula backdrop, three parallax star layers, HDR bloom, ACES tone mapping) and **BBC Micro** (authentic Model B MODE 2 8-colour sprites, 2-frame wing animation, pixel starbursts). The first time you play, the game starts in the BBC Micro picture; after that it starts in whichever you used last.
 - **Audio:** Real-time warm chip synthesis with filtered noise, BBC Micro chiptune cues, reverb, plus DualSense adaptive trigger feedback and rumble.
 - **High Scores:** Top 8 scores with initials are saved automatically to `~/Library/Application Support/Zalaga/highscores.json`.
 

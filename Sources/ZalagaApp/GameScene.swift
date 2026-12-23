@@ -158,6 +158,12 @@ final class GameScene {
     /// F12: Hi-Res or the BBC Micro picture.
     func cycleDisplayMode() {
         displayMode = displayMode == .modern ? .micro : .modern
+        UserDefaults.standard.set(displayMode.rawValue, forKey: "displayMode")
+    }
+
+    /// The display to start in: Classic the first time the game is run, then the one last chosen.
+    func restoreDisplayMode() {
+        displayMode = (UserDefaults.standard.object(forKey: "displayMode") as? Int).flatMap(DisplayMode.init(rawValue:)) ?? .micro
     }
 
     /// Leaves the game for the title page, by way of the initials if the score has made the table.
