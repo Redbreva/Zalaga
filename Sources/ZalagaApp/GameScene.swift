@@ -265,7 +265,11 @@ final class GameScene {
 
     private func updatePaused(_ dt: Double) {
         let m = input.menu()
-        if m.pause || m.back { screen = .playing }
+        // The drop-out screen offers Space for the keys
+        if m.pause || m.back || (controllerSession.pauseBanner == .disconnected && m.confirm) {
+            controllerSession.clearPauseBanner()
+            screen = .playing
+        }
     }
 
     private func beginInitials() {
