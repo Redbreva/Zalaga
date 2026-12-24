@@ -115,6 +115,7 @@ final class GameScene {
 
     func startGame() {
         controllerSession.clearPauseBanner()
+        input.dropStartKeys()
         let g = Game(seed: UInt64(Date().timeIntervalSince1970))
         game = g
         screen = .playing

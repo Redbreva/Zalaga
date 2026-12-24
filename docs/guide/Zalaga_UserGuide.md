@@ -1,6 +1,6 @@
 ---
 title: Zalaga
-subtitle: macOS Native Edition — Version 1.5
+subtitle: macOS Native Edition — Version 1.6
 cover: ../04_combat.png
 cover_alt: Zalaga combat in Hi-Res
 palette: 1A237E 3F51B5 E8EAF6
