@@ -11,7 +11,7 @@ let package = Package(
         .executable(name: "ZalagaApp", targets: ["ZalagaApp"])
     ],
     dependencies: [
-        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.1.1")
+        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.3.0")
     ],
     targets: [
         .target(

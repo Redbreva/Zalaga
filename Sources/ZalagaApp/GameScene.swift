@@ -862,13 +862,14 @@ final class GameScene {
             h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
         }
         let blink: Float = Int(time * 2) % 2 == 0 ? 1 : 0.55
-        if isRetro {
-            h.text("PRESS SPACE OR F1 TO PLAY", x: W / 2, y: H * 0.38, size: 24 * s, style: .mono, align: .center, color: st.gold * blink,
-                   tracking: 2 * s)
-        } else {
-            h.glowText("PRESS SPACE OR F1 TO PLAY", x: W / 2, y: H * 0.38, size: 25 * s, style: .display, color: st.gold * blink,
-                       glowStrength: 0.3, tracking: 3 * s)
-        }
+        // Each line of text on its own translucent black, so the stars and planet don't run through it.
+        let press = "PRESS SPACE OR F1 TO PLAY", pressStyle: FontStyle = isRetro ? .mono : .display
+        let pressSize = (isRetro ? 24 : 25) * s, pressTracking = (isRetro ? 2 : 3) * s
+        TitlePanel.line(into: &h, cx: W / 2, y: H * 0.38, width: h.textWidth(press, size: pressSize, style: pressStyle, tracking: pressTracking), size: pressSize, scale: s, style: panel)
+        h.glowText(press, x: W / 2, y: H * 0.38, size: pressSize, style: pressStyle, color: st.gold * blink,
+                   glowStrength: isRetro ? 0 : 0.3, tracking: pressTracking)
+        let shown = min(scores.entries.count, 3)
+        if shown > 0 { TitlePanel.rows(into: &h, cx: W / 2, first: H * 0.29, last: H * 0.29 - Float(shown - 1) * 26 * s, width: 268 * s, scale: s, style: panel) }
         for (i, e) in scores.entries.prefix(3).enumerated() {
             let y = H * 0.29 - Float(i) * 26 * s
             let c = lastPlacedRank == i ? st.gold : st.ink
@@ -876,9 +877,15 @@ final class GameScene {
             h.text(e.initials, x: W / 2 - 70 * s, y: y, size: 18 * s, style: .mono, color: c)
             h.text("\(e.score)", x: W / 2 + 110 * s, y: y, size: 18 * s, style: .mono, align: .right, color: c)
         }
-        h.text("F5 HIGH SCORES   ·   F6 CONTROLS   ·   F7 SCORING", x: W / 2, y: H * 0.07, size: 14 * s, style: st.body, align: .center,
+        let hint = "F5 HIGH SCORES   ·   F6 CONTROLS   ·   F7 SCORING"
+        TitlePanel.line(into: &h, cx: W / 2, y: H * 0.07, width: h.textWidth(hint, size: 14 * s, style: st.body, tracking: 1 * s), size: 14 * s, scale: s, style: panel)
+        h.text(hint, x: W / 2, y: H * 0.07, size: 14 * s, style: st.body, align: .center,
                color: st.grey, tracking: 1 * s)
     }
+
+    /// Behind title text: 70% black in Hi-Res; solid black in the BBC Micro picture, whose field is already
+    /// black, so the stars stop cleanly at the panel's edge.
+    private var panel: TitlePanel.Style { .standard(bbc: isRetro) }
 
     private func pageHeading(_ title: String, into h: inout SpriteBatch, W: Float, H: Float) {
         let s = H / 768
