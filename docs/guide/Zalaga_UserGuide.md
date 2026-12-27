@@ -1,6 +1,6 @@
 ---
 title: Zalaga
-subtitle: macOS Native Edition — Version 1.6
+subtitle: macOS Native Edition — Version 1.7
 cover: ../04_combat.png
 cover_alt: Zalaga combat in Hi-Res
 palette: 1A237E 3F51B5 E8EAF6
@@ -48,7 +48,7 @@ The game fills a fixed **4:3 picture (1024 × 768)** above a strip of twelve red
 
 - **Top bar:** your **SCORE** (left), the **HIGH** score (centre), and the current **STAGE** (right).
 - **Bottom bar:** spare ships (left), active twin-cannon or shield timer (centre), and your live **HIT** ratio (right).
-- **Function-key strip:** press a function key or click it directly. Blue keys are active; dimmed keys are unavailable right now. The arrow cursor stays visible, and clicking never starts a game.
+- **Function-key strip:** press a function key or click it directly. Blue keys are active; dimmed keys are unavailable right now. The arrow cursor stays visible. Clicking the picture starts a game only when **MOUSE** is chosen with F8.
 
 ## Function Keys
 
@@ -75,7 +75,7 @@ The keyboard always works. On the title screen or while paused, press **F8** to 
 
 | Action | Keyboard | Mouse / Trackpad (F8 MOUSE) | DualSense / Xbox (F8 JOYSTICK) |
 |---|---|---|---|
-| Start | Space, Return, or F1 | — | ✕ / A |
+| Start | Space, Return, or F1 | Click the picture | ✕ / A |
 | Move | ← / → or A / D | Cannon follows the pointer | Left stick or D-pad |
 | Fire (hold to repeat) | Space, Z, Return, J, or ↑ | Click (or Force Click) | ✕, □, R2, or R1 / A, X, RT, or RB |
 | Pause / Resume | F2, Esc, or P | — | Options / Menu |

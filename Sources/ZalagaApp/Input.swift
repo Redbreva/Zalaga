@@ -35,7 +35,8 @@ final class InputManager {
     var mouseRight = false
     var mouseMiddle = false
     var forceClick = false
-    private var mouseClicked = false
+    /// A left click on the picture since the last frame; only ever true with MOUSE chosen on F8. It starts a game.
+    private(set) var mouseClicked = false
     /// The mouse and the controller only count when the player has switched them on (F8).
     private(set) var mouseEnabled = false
     private(set) var controllerEnabled = false
@@ -126,14 +127,14 @@ final class InputManager {
         default: mouseMiddle = down
         }
         if down {
-            mouseClicked = true
+            if which == 0 { mouseClicked = true }
             mouseAimActive = true
             lastDevice = .mouse
         }
         if !down && which == 0 { forceClick = false }
     }
 
-    func pressure(stage: Int) { forceClick = mouseEnabled && stage >= 2 }
+    func pressure(stage: Int) { forceClick = mouseLeft && stage >= 2 }
 
     /// Switches the mouse and the controller on or off (F8); the keyboard always works.
     func setDevices(mouse: Bool, controller enable: Bool) {
@@ -145,12 +146,14 @@ final class InputManager {
         lastDevice = enable ? (controller.map(Self.kind(of:)) ?? .gamepad) : (mouse ? .mouse : .keyboard)
     }
 
-    /// Space, Return or A has just started the game, and must be let go before it does anything in it.
+    /// Space, Return, A or a click has just started the game, and must be let go before it does anything in it.
     func dropStartKeys() {
         for k in [K.space, K.enter, K.keypadEnter] {
             keys.remove(k)
             pressedThisFrame.remove(k)
         }
+        mouseLeft = false
+        forceClick = false
         startHeld = true
     }
 
@@ -166,6 +169,7 @@ final class InputManager {
         mouseRight = false
         mouseMiddle = false
         forceClick = false
+        mouseClicked = false
         mouseAimActive = false
     }
 

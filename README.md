@@ -1,4 +1,4 @@
-# Zalaga — v1.6
+# Zalaga — v1.7
 
 An original fixed-screen formation shooter for macOS, in the spirit of the 8-bit home-micro shooters of the
 early 1980s but built to current standards: Retina Metal rendering with HDR bloom, a parallax space backdrop,
@@ -26,7 +26,8 @@ The game is played in a fixed 4:3 picture over a strip of twelve red BBC Micro f
 
 | Release | What | Files |
 |---|---|---|
-| **v1.6** | Clearer title page and a clean start (this code) | `Zalaga-v1.6-macOS-arm64.dmg`, `Zalaga-v1.6-macOS-arm64.zip` |
+| **v1.7** | Click to start with the mouse (this code) | `Zalaga-v1.7-macOS-arm64.dmg`, `Zalaga-v1.7-macOS-arm64.zip` |
+| **v1.6** | Clearer title page and a clean start | `Zalaga-v1.6-macOS-arm64.dmg`, `Zalaga-v1.6-macOS-arm64.zip` |
 | **v1.5** | Remembered display | `Zalaga-v1.5-macOS-arm64.dmg`, `Zalaga-v1.5-macOS-arm64.zip` |
 | **v1.4** | Controller pause and low-battery warning | `Zalaga-v1.4-macOS-arm64.dmg`, `Zalaga-v1.4-macOS-arm64.zip` |
 | **v1.3** | The BBC frame and function-key strip | `Zalaga-v1.3-macOS-arm64.dmg`, `Zalaga-v1.3-macOS-arm64.zip` |
@@ -34,14 +35,18 @@ The game is played in a fixed 4:3 picture over a strip of twelve red BBC Micro f
 | **v1.1** | Earlier release | `Zalaga-v1.1-macOS-arm64.dmg`, `Zalaga-v1.1-macOS-arm64.zip` |
 | **v1.0** | First release, as Swarmfall | `Swarmfall-v1.0-macOS-arm64.dmg`, `Swarmfall-v1.0-macOS-arm64.zip` |
 
-1. Download `Zalaga-v1.6-macOS-arm64.dmg` (or the `.zip`) from the
+1. Download `Zalaga-v1.7-macOS-arm64.dmg` (or the `.zip`) from the
    [Releases](https://github.com/Redbreva/Zalaga/releases) page. It needs a Mac with Apple silicon and macOS 14 or later.
 2. Open the disk image and drag **Zalaga** into **Applications**.
 3. The app is ad-hoc signed, not notarised, so macOS blocks it the first time. Try to open it once, then go to
    **System Settings → Privacy & Security** and click **Open Anyway**. Or run
    `xattr -dr com.apple.quarantine /Applications/Zalaga.app` in Terminal.
 
-## What's New in v1.6
+## What's New in v1.7
+
+- **Click to start**: with MOUSE chosen on `F8`, a click on the picture now starts the game, and closes the High scores, Controls and Scoring pages. The title page says so. With KEYS or JOYSTICK, a click still does nothing.
+
+## What Was New in v1.6
 
 - **A clearer title page**: the lettering stands on dark panels, so the scene no longer shows through it.
 - **A clean start**: the key or button that starts a game is no longer also taken as your first move or shot in it.
@@ -114,7 +119,7 @@ The game starts with the keyboard only. **F8** (on the title page or when paused
 | Fire | `Space`, `Z`, `Return`, `J` or `↑` | Click (or Force Click) | `✕`, `□`, `R2` or `R1` | `A`, `X`, `RT` or `RB` |
 | Pause | `F2`, `Esc` or `P` | | Options | Menu |
 
-Holding fire repeats; tapping fires instantly. Space, Return or F1 start a game; a click never does.
+Holding fire repeats; tapping fires instantly. Space, Return or F1 start a game. With MOUSE chosen, so does a click on the picture; with KEYS or JOYSTICK, a click never does.
 
 The function keys (press them, or click them on the strip):
 
@@ -161,7 +166,7 @@ Render the screenshot set without opening a window:
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`):
 
 ```zsh
-./package_release.sh 1.6
+./package_release.sh 1.7
 ```
 
 ### In a browser

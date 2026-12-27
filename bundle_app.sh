@@ -21,8 +21,8 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 APP_NAME="Zalaga.app"
-VERSION="1.6.0"
-BUILD_NUM="6"
+VERSION="1.7.0"
+BUILD_NUM="7"
 
 WORK="$(mktemp -d)"
 APP="$WORK/$APP_NAME"
