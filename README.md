@@ -164,10 +164,16 @@ Make release packages (DMG, zip, checksums in `~/Developer/Builds/Zalaga/dist/`)
 ./package_release.sh 1.6
 ```
 
+### In a browser
+
+`Web` builds the same game for a web browser, from the same source: see [Web/README.md](Web/README.md). It is not part of the
+Mac downloads, and the Mac app doesn't need it.
+
 ## Project Structure
 
 | Path | What |
 |---|---|
+| `Web/` | The browser version: its own shaders and settings; the rest is shared, in BBCGameKit |
 | `Sources/ZalagaCore/Game.swift` | Bezier flight paths, formation, dives, tractor beam & Dual Ship, salvage, challenge stages, scoring |
 | `Sources/ZalagaApp/Renderer.swift`, `Shaders.swift` | Metal pipeline, the picture and strip compositing, and the space backdrop shader |
 | `Sources/ZalagaApp/Art.swift`, `SpriteBankData.swift`, `RetroArt.swift`, `Atlas.swift`, `IconRenderer.swift` | Hi-res 3D CG sprites, BBC Model B MODE 2 pixel art, glyphs, app icon |
